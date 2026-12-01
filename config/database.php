@@ -4,15 +4,25 @@
 function db_env(string $key, ?string $default = null): ?string
 {
     $value = getenv($key);
-    return ($value === false || $value === '') ? $default : $value;
+    if ($value === false || $value === '') {
+        $value = $_ENV[$key] ?? ($_SERVER[$key] ?? false);
+    }
+    return ($value === false || $value === '') ? $default : (string)$value;
 }
 
-define('DB_HOST', db_env('DB_HOST', '127.0.0.1'));
-define('DB_PORT', db_env('DB_PORT', '5432'));
-define('DB_NAME', db_env('DB_NAME', 'fleetcore'));
-define('DB_USER', db_env('DB_USER', 'postgres'));
-define('DB_PASS', db_env('DB_PASS', ''));
-define('DB_SSLMODE', db_env('DB_SSLMODE', 'prefer'));
+$__dbUrl = db_env('DATABASE_URL');
+$__dbParts = $__dbUrl ? parse_url($__dbUrl) : false;
+$__dbQuery = [];
+if (is_array($__dbParts) && !empty($__dbParts['query'])) {
+    parse_str($__dbParts['query'], $__dbQuery);
+}
+
+define('DB_HOST', db_env('DB_HOST', db_env('PGHOST', is_array($__dbParts) && !empty($__dbParts['host']) ? $__dbParts['host'] : '127.0.0.1')));
+define('DB_PORT', db_env('DB_PORT', db_env('PGPORT', is_array($__dbParts) && !empty($__dbParts['port']) ? (string)$__dbParts['port'] : '5432')));
+define('DB_NAME', db_env('DB_NAME', db_env('PGDATABASE', is_array($__dbParts) && !empty($__dbParts['path']) ? ltrim($__dbParts['path'], '/') : 'fleetcore')));
+define('DB_USER', db_env('DB_USER', db_env('PGUSER', is_array($__dbParts) && !empty($__dbParts['user']) ? rawurldecode($__dbParts['user']) : 'postgres')));
+define('DB_PASS', db_env('DB_PASS', db_env('PGPASSWORD', is_array($__dbParts) && isset($__dbParts['pass']) ? rawurldecode($__dbParts['pass']) : '')));
+define('DB_SSLMODE', db_env('DB_SSLMODE', db_env('PGSSLMODE', $__dbQuery['sslmode'] ?? 'prefer')));
 
 if (!defined('BASE_URL')) {
     $__script_dir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/'));
@@ -47,6 +57,7 @@ function db(): PDO
         ]);
         $pdo->exec("SET TIME ZONE 'Asia/Manila'");
     } catch (PDOException $e) {
+        error_log('Database connection failed: ' . $e->getMessage());
         http_response_code(500);
         $message = PHP_SAPI === 'cli' && db_env('APP_DEBUG', 'false') === 'true'
             ? ': ' . htmlspecialchars($e->getMessage())
