@@ -22,20 +22,21 @@ catch(Throwable $e) { error_log('Reports preview: '.$e); $error='Unable to gener
 header('Cache-Control: private, no-store');
 reports_ui_assets(); require ROOT_PATH.'/includes/header.php';
 ?>
-<div class="report-page">
+<div class="report-page report-preview-page">
 <a class="report-back" href="<?= BASE_URL ?>/reports.php<?= $m?'?'.e(http_build_query(array_intersect_key($m['range'],array_flip(['period','from','to'])))):'' ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> Reports</a>
 <?php if($error): ?><div class="tc-card p-4 report-empty" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><h1>Report unavailable</h1><p><?= e($error) ?></p><a class="tc-btn tc-btn-primary" href="<?= BASE_URL ?>/reports.php">Generate a report</a></div>
 <?php else: ?>
-<section class="tc-card report-document">
- <div class="report-heading"><div><span class="report-brand"><?= e($m['company']) ?></span><p class="text-muted-custom small">Fleet &amp; Transportation Management</p><h1><?= e($m['title']) ?></h1><p class="report-range"><i class="bi bi-calendar3" aria-hidden="true"></i> <?= e($m['range']['label']) ?></p></div>
- <div class="report-actions"><?php reports_export_menu(['report'=>$m['type'],'snapshot'=>$m['token']]); ?><a class="tc-btn tc-btn-secondary report-generate" href="<?= e(BASE_URL.'/report-preview.php?'.http_build_query(['report'=>$m['type'],'period'=>$m['range']['period'],'from'=>$m['range']['from'],'to'=>$m['range']['to'],'refresh'=>1])) ?>"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh</a></div></div>
- <p class="report-metadata">Generated <?= e(reports_value($m['generated_at'],'datetime').' · '.$m['timezone']) ?><br>By <?= e($m['generated_by'].' · '.$m['generated_role']) ?></p>
- <h2>Operational Summary</h2><div class="report-metrics"><?php foreach($m['metrics'] as $metric): ?><div class="report-metric"><span><?= e($metric['label']) ?></span><strong><?= e(reports_value($metric['value'],$metric['type'])) ?></strong></div><?php endforeach; ?></div>
- <details class="report-notes"><summary>Reporting notes &amp; definitions</summary><?php foreach($m['notes'] as $note): ?><p><?= e($note) ?></p><?php endforeach; ?><p>This snapshot is available for 30 minutes. Refresh to include subsequent changes.</p></details>
+<div class="report-heading report-preview-intro"><div><h1><?= e($m['title']) ?></h1><p class="text-muted-custom">Review records for your applied reporting period.</p></div><div class="report-actions"><a class="tc-btn tc-btn-secondary report-generate" href="<?= e(BASE_URL.'/report-preview.php?'.http_build_query(['report'=>$m['type'],'period'=>$m['range']['period'],'from'=>$m['range']['from'],'to'=>$m['range']['to'],'refresh'=>1])) ?>"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Refresh</a><?php reports_export_menu(['report'=>$m['type'],'snapshot'=>$m['token']]); ?></div></div>
+<p class="report-preview-metadata">Generated <?= e(reports_value($m['generated_at'],'datetime').' · '.$m['generated_by'].' · '.$m['timezone']) ?></p>
+<?php reports_period_form($m['range'],$m['type']); ?>
+<section class="tc-card report-document report-summary" aria-labelledby="report-summary-title">
+ <div class="report-summary-head"><div><h2 id="report-summary-title">Report Summary</h2><?php if($m['type']==='fleet'): ?><span>Current fleet snapshot</span><?php endif; ?></div><button class="report-notes-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#report-definitions" aria-expanded="false" aria-controls="report-definitions"><i class="bi bi-info-circle" aria-hidden="true"></i> Notes &amp; definitions <i class="bi bi-chevron-down" aria-hidden="true"></i></button></div>
+ <div class="report-metrics"><?php foreach($m['metrics'] as $metric): ?><div class="report-metric"><span><?= e($m['type']==='fleet'?preg_replace('/ — current$/u','',$metric['label']):$metric['label']) ?></span><strong><?= e(reports_value($metric['value'],$metric['type'])) ?></strong></div><?php endforeach; ?></div>
+ <div class="collapse" id="report-definitions"><div class="report-notes"><?php foreach($m['notes'] as $note): ?><p><?= e($note) ?></p><?php endforeach; ?><p>This snapshot is available for 30 minutes. Refresh to include subsequent changes.</p></div></div>
 </section>
 <section class="tc-card report-records">
  <nav class="report-tabs" aria-label="Report sections"><?php foreach($m['sections'] as $key=>$sec): ?><a <?= $key===$section?'aria-current="page"':'' ?> href="<?= e('?'.http_build_query(['snapshot'=>$m['token'],'section'=>$key])) ?>"><?= e($sec['title']) ?> <span><?= number_format($sec['count']) ?></span></a><?php endforeach; ?></nav>
- <div class="report-detail-heading"><h2><?= e($s['title']) ?></h2><span class="text-muted-custom small"><?= number_format($s['count']) ?> records</span></div>
+ <div class="report-detail-heading"><h2><?= e($s['title']) ?></h2><span class="text-muted-custom small"><?= number_format($s['count']) ?> <?= $s['count']===1?'record':'records' ?></span></div>
  <?php if(!$rows): ?><div class="report-empty"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><p>No report data is available for the selected period.</p></div>
  <?php else: ?>
  <div class="report-table-wrap" tabindex="0" aria-label="Detailed report records; scroll horizontally for all columns"><table class="report-table"><thead><tr><?php foreach($s['columns'] as $col): ?><th scope="col"><?= e($col['label']) ?></th><?php endforeach; ?></tr></thead><tbody>
@@ -46,6 +47,6 @@ reports_ui_assets(); require ROOT_PATH.'/includes/header.php';
  <?php if($s['count']): ?><nav class="report-pagination" aria-label="Record pages"><span>Page <?= $page ?> of <?= $pages ?> · <?= min($s['count'],($page-1)*20+1) ?>–<?= min($s['count'],$page*20) ?> of <?= number_format($s['count']) ?></span><div><?php if($page>1): ?><a class="tc-btn tc-btn-secondary tc-btn-sm" href="<?= e('?'.http_build_query(['snapshot'=>$m['token'],'section'=>$section,'page'=>$page-1])) ?>">Previous</a><?php endif; ?><?php if($page<$pages): ?><a class="tc-btn tc-btn-secondary tc-btn-sm" href="<?= e('?'.http_build_query(['snapshot'=>$m['token'],'section'=>$section,'page'=>$page+1])) ?>">Next</a><?php endif; ?></div></nav><?php endif; ?>
 </section>
 <?php endif; ?>
-<div id="report-status" class="report-status" role="status" aria-live="polite" hidden></div>
+<p class="report-period-caption">Preview and exports use the same applied reporting period.</p><div id="report-status" class="report-status" role="status" aria-live="polite" hidden></div>
 </div>
 <?php require ROOT_PATH.'/includes/footer.php'; ?>

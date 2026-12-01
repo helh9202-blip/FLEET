@@ -22,6 +22,7 @@ $stmt=$pdo->prepare("INSERT INTO trips(id,reservation_id,origin,destination,vehi
 for($i=1;$i<=35;$i++) $stmt->execute(['TRIP-'.str_pad((string)$i,5,'0',STR_PAD_LEFT)]);
 $pdo->exec("INSERT INTO trips(id,origin,destination,vehicle_id,driver_id,status,scheduled_departure,completion_notes) VALUES ('TRIP-CANCEL','A','B','00001','DRV-00001','Cancelled','2026-09-16','Customer cancelled'),('TRIP-INCOMPLETE','A','B','00001','DRV-00001','Incomplete','2026-09-17','Breakdown'),('TRIP-OUTSIDE','A','B','00001','DRV-00001','Completed','2026-10-01','Outside')");
 $pdo->exec("INSERT INTO fuel_transactions(id,vehicle_id,driver_id,trip_id,transaction_date,liters,price_per_liter,total_cost,station,receipt_no) VALUES ('FUEL-00001','00001','DRV-00001','TRIP-00001','2026-09-15',10,60,600,'=Dangerous & Station','000001')");
+$pdo->exec("UPDATE fuel_transactions SET verification_status='Verified',confirmed_by=1,confirmed_at=CURRENT_TIMESTAMP,verified_by=1,verified_at=CURRENT_TIMESTAMP,receipt_filename='isolated-receipt.png' WHERE id='FUEL-00001'");
 $pdo->exec("INSERT INTO maintenance_orders(id,vehicle_id,source_trip_id,service_type,scheduled_date,status,estimated_cost) VALUES ('WO-00001','00001','TRIP-00001','Service','2026-09-15','Completed',100)");
 $pdo->exec("INSERT INTO driver_ratings(id,reservation_id,customer_id,trip_id,driver_id,stars,feedback) VALUES (1,'RES-00001',1,'TRIP-00001','DRV-00001',4,'Actual review')");
 $input=['period'=>'custom','from'=>'2026-09-01','to'=>'2026-09-30'];
@@ -49,5 +50,12 @@ try {
     if($type==='route') report_check(!$rows && $metrics['Saved plans']===0.0,'Empty report stays empty');
     if(in_array($type,['fleet','fuel'],true)) { file_put_contents(ROOT_PATH.'/tmp/reports-validation/fixture-'.$type.'.json',json_encode($m,JSON_UNESCAPED_UNICODE)); foreach(['xlsx','pdf','csv'] as $format) ('reports_export_'.$format)($m,ROOT_PATH.'/tmp/reports-validation/fixture-'.$type.'.'.$format); }
  }
+ $single=reports_get('trips',['period'=>'custom','from'=>'2026-09-15','to'=>'2026-09-15'],true);
+ $singleRows=iterator_to_array(reports_rows($single,'records'));
+ report_check(count($singleRows)===35,'Single-day filter excludes next-day cancelled and incomplete records');
+ $singlePath=ROOT_PATH.'/tmp/reports-validation/single-day.csv';
+ reports_export_csv($single,$singlePath);
+ $csv=file_get_contents($singlePath);
+ report_check(!str_contains($csv,'TRIP-CANCEL') && !str_contains($csv,'TRIP-INCOMPLETE') && str_contains($csv,'TRIP-00035'),'Single-day export contains the same filtered records');
 } finally { /* Retain private snapshots only for follow-up file validation; TTL cleanup removes them. */ }
 echo "$passed reporting periods, permissions, historical data, formulas, pagination and snapshot checks passed. No operational records changed.\n";

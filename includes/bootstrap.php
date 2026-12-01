@@ -31,6 +31,7 @@ toursphere_configure_runtime_errors((string)($_ENV['APP_ENV'] ?? (getenv('APP_EN
 require_once dirname(__DIR__) . '/config/database.php';
 require_once dirname(__DIR__) . '/config/maps.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once __DIR__.'/cargo_details.php';
 require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/settings.php';
 

@@ -1,0 +1,24 @@
+<?php
+if(PHP_SAPI!=='cli')exit;
+$argv[1]='driver';ob_start();require __DIR__.'/trip_performance_records_test.php';ob_end_clean();$checks=0;
+require_once ROOT_PATH.'/includes/driver_performance_analytics.php';
+$data=driver_performance_analytics($pdo,1);
+records_check(count($data['trips'])===4&&count($data['finalized'])===1,'Driver sees only completed own trips, with one approved chart result');
+records_check(driver_performance_analytics($pdo,999)['trips']===[],'Another user cannot obtain this driver data');
+$pdo->exec("UPDATE trip_performance_evaluations SET overall_score=99.99,scores='{\"safety\":{\"score\":99.99}}'::jsonb WHERE trip_id='T-SUBMITTED'");
+$data=driver_performance_analytics($pdo,1);$byId=array_column($data['trips'],null,'id');
+records_check($byId['T-SUBMITTED']['final_score']===null&&$byId['T-SUBMITTED']['final_scores']===null&&$byId['T-SUBMITTED']['saved_weights']===null,'Provisional scores, answers and weights are not exposed');
+records_check($byId['T-SUBMITTED']['result_status']==='Under Review','Pending review has a distinct status without a final score');
+$pdo->exec("UPDATE trip_performance_evaluations SET overall_score=0 WHERE trip_id='T-FINALIZED'");
+$data=driver_performance_analytics($pdo,1);
+records_check($data['latest']['final_score']===0.0&&count($data['finalized'])===1,'A genuine finalized zero is retained as a chart result');
+$pdo->exec("UPDATE trip_performance_evaluations SET overall_score=77.06,weights='{\"safety\":85,\"fuel\":15}'::jsonb,scores='{\"safety\":{\"score\":70},\"fuel\":{\"score\":null,\"status\":\"excluded\"}}'::jsonb WHERE trip_id='T-FINALIZED'");
+$data=driver_performance_analytics($pdo,1);
+records_check($data['latest']['final_score']===77.06&&json_decode($data['latest']['saved_weights'],true)['safety']===85,'Saved final score and historical weights are preserved');
+$pdo->exec("UPDATE reservations SET notes='DEVELOPMENT SIMULATION ONLY' WHERE id=(SELECT reservation_id FROM trips WHERE id='T-FINALIZED')");
+$data=driver_performance_analytics($pdo,1);$byId=array_column($data['trips'],null,'id');
+records_check($data['finalized']===[]&&$byId['T-FINALIZED']['simulation']===true,'Simulations remain labeled in the table and cannot distort charts');
+$pdo->exec("UPDATE reservations SET notes='' WHERE id=(SELECT reservation_id FROM trips WHERE id='T-FINALIZED')");
+$pdo->exec("UPDATE trip_performance_evaluations SET driver_id='DIFFERENT-DRIVER' WHERE trip_id='T-FINALIZED'");
+records_check(driver_performance_analytics($pdo,1)['finalized']===[],'Evaluation belonging to a different driver cannot be displayed');
+echo "$checks personal analytics accuracy and ownership checks passed using temporary tables.\n";

@@ -1,0 +1,71 @@
+.driver-dashboard-page .dd-shell { display:flex; flex-direction:column; gap:20px; }
+.dd-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.dd-heading h1 { margin:0 0 5px; }
+.dd-heading p { color:var(--tc-text-muted); margin:0; font-size:13px; }
+.dd-heading-actions { display:flex; gap:10px; flex-shrink:0; }
+.driver-dashboard-page .tc-btn { white-space:nowrap; }
+.driver-dashboard-page :is(.dd-stat,.dd-maintenance,.dd-performance,.dd-vehicle,.dd-trips) { border:1px solid var(--tc-border-hover,#dce3ed); border-radius:10px; box-shadow:none; }
+.dd-maintenance { display:flex; align-items:center; gap:17px; padding:17px 20px; background:var(--tc-bg-card); }
+.dd-maintenance > .bi { color:#996218; font-size:25px; }
+.dd-maintenance > div { flex:1; }
+.dd-maintenance-title { display:flex; align-items:center; flex-wrap:wrap; gap:6px 20px; font-size:13px; }
+.dd-maintenance-title strong { font-size:15px; }
+.dd-maintenance-title span { color:var(--tc-text-muted); }
+.dd-maintenance p { margin:5px 0 0; color:var(--tc-text-muted); font-size:12px; }
+.dd-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:15px; }
+.dd-stat { display:flex; align-items:flex-start; gap:14px; padding:18px; text-decoration:none; color:var(--tc-text-main); min-width:0; transition:border-color .15s; }
+.dd-stat:hover { border-color:var(--tc-primary)!important; color:var(--tc-text-main); }
+.dd-icon { width:39px; height:39px; flex-shrink:0; display:grid; place-items:center; color:var(--tc-primary); background:var(--tc-primary-light); border-radius:9px; font-size:21px; }
+.dd-label { display:block; font-size:12px; font-weight:600; margin-bottom:5px; }
+.dd-stat strong { display:block; font-size:24px; line-height:1.25; }
+.dd-stat small { display:block; font-size:11px; color:var(--tc-text-muted); margin-top:6px; line-height:1.45; }
+.dd-performance { padding:18px 22px 14px; }
+.dd-performance-row { display:grid; grid-template-columns:1.5fr 1fr .8fr auto; align-items:center; gap:20px; }
+.dd-performance-intro { display:flex; gap:15px; align-items:center; }
+.dd-performance-intro > .bi { font-size:28px; color:var(--tc-primary); }
+.driver-dashboard-page h2 { font-size:16px; font-weight:700; margin:0; }
+.dd-performance-intro p { color:var(--tc-text-muted); font-size:12px; margin:5px 0 0; }
+.dd-performance-score,.dd-performance-count { border-left:1px solid var(--tc-border); padding-left:20px; }
+.dd-performance-score > span,.dd-performance-count > span { display:block; font-size:12px; }
+.dd-performance-score strong { display:block; color:var(--tc-primary); font-size:27px; line-height:1.3; white-space:nowrap; margin-top:3px; }
+.dd-performance-count strong { display:block; font-size:24px; line-height:1.3; }
+.dd-performance-count > span { color:var(--tc-text-muted); }
+.dd-performance-note { color:var(--tc-text-muted); font-size:11px; margin:12px 0 0; }
+.dd-panels { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr); gap:20px; }
+.dd-panel-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:17px 18px; border-bottom:1px solid var(--tc-border); }
+.dd-panel-header h2 .bi { color:var(--tc-primary); margin-right:5px; }
+.dd-panel-header .tc-btn { font-size:11px; padding:5px 9px; }
+.dd-panel-body { padding:19px; }
+.dd-vehicle-summary { display:flex; align-items:center; gap:18px; margin-bottom:18px; }
+.dd-photo { flex:0 0 110px; text-align:center; }
+.dd-photo .vehicle-photo { width:110px; height:86px; border:0; background:transparent; }
+.dd-photo img { object-fit:contain; }
+.dd-photo > small { display:block; font-size:9px; color:var(--tc-text-muted); }
+.dd-vehicle-summary h3 { font-size:22px; font-weight:700; margin:0 0 5px; }
+.dd-vehicle-summary p { font-size:12px; margin:0 0 8px; }
+.dd-vehicle-facts { display:grid; grid-template-columns:1fr 1fr; gap:18px; border-top:1px solid var(--tc-border); margin:0; padding-top:17px; }
+.dd-vehicle-facts dt { color:var(--tc-text-muted); font-size:12px; font-weight:400; margin-bottom:5px; }
+.dd-vehicle-facts dd { font-size:13px; font-weight:600; margin:0; overflow-wrap:anywhere; }
+.dd-secondary { color:var(--tc-text-muted); font-size:12px; }
+.dd-trip-table { width:100%; min-width:590px; font-size:12px; }
+.dd-trip-table th { padding:11px 16px; font-size:10px; white-space:nowrap; }
+.dd-trip-table td { padding:15px 16px; vertical-align:middle; }
+.dd-trip-table td:first-child { min-width:120px; white-space:nowrap; }
+.dd-trip-table strong { font-size:12px; display:block; }
+.dd-trip-table small { display:block; color:var(--tc-text-muted); font-size:11px; margin-top:4px; }
+.dd-trip-date { white-space:nowrap; }
+.dd-route { display:grid; grid-template-columns:30px minmax(0,1fr); gap:5px; font-size:11px; margin:3px 0; line-height:1.5; }
+.dd-route > span:first-child { color:var(--tc-text-muted); }
+.dd-trip-footer { padding:0 16px 16px; }
+.dd-overdue { padding:9px 12px; border:1px solid var(--tc-border-hover); border-radius:7px; font-size:12px; color:#926018; background:var(--tc-bg-card); margin:0 0 15px; }
+.dd-overdue .bi { margin-right:6px; }
+.dd-next-assignment { display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,.8fr) auto; align-items:center; gap:12px; padding:12px; border:1px solid var(--tc-border); border-radius:8px; background:var(--tc-bg-card); }
+.dd-next-assignment > strong { font-size:11px; }
+.dd-funding { font-size:11px; }
+.dd-funding small { display:block; color:var(--tc-text-muted); margin-top:4px; }
+.dd-next-assignment .tc-btn { font-size:11px; padding:5px 9px; }
+.dd-route-note { color:var(--tc-text-muted); font-size:11px; margin:9px 0 0; }
+.dd-empty,.dd-notice { color:var(--tc-text-muted); font-size:13px; padding:22px; margin:0; }
+@media(max-width:1400px) { .dd-next-assignment { grid-template-columns:1fr auto; }.dd-next-assignment > strong { grid-column:1/-1; }.dd-heading { align-items:flex-start; }.dd-performance-row { gap:14px; }.dd-performance-score strong { font-size:24px; } }
+@media(max-width:1199px) { .dd-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }.dd-panels { grid-template-columns:1fr; }.dd-performance-row { grid-template-columns:1fr 1fr; }.dd-performance-score { border:0; padding-left:0; }.dd-performance-count { border:0; padding-left:0; }.dd-performance-row > .tc-btn { justify-self:end; }.dd-heading { flex-direction:column; }.dd-maintenance-title { align-items:flex-start; flex-direction:column; } }
+@media(max-width:575px) { .dd-shell { gap:15px; }.dd-heading-actions { flex-wrap:wrap; }.dd-stats { gap:10px; }.dd-stat { padding:13px; flex-direction:column; gap:9px; }.dd-stat strong { font-size:21px; }.dd-maintenance { align-items:flex-start; flex-wrap:wrap; padding:15px; }.dd-maintenance > div { flex-basis:70%; }.dd-maintenance > .status-badge { margin-left:42px; }.dd-performance { padding:16px; }.dd-performance-row { grid-template-columns:1fr 1fr; }.dd-performance-intro { grid-column:1/-1; }.dd-performance-row > .tc-btn { grid-column:1/-1; justify-self:stretch; justify-content:center; }.dd-performance-score strong { font-size:21px; }.dd-panel-header { flex-wrap:wrap; }.dd-photo { flex-basis:86px; }.dd-photo .vehicle-photo { width:86px; height:74px; }.dd-vehicle-summary { gap:12px; } }

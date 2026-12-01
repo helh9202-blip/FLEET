@@ -5,8 +5,9 @@ $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$error);if(!$socket)thro
 $log=tempnam(sys_get_temp_dir(),'fuel-http-');$png=tempnam(sys_get_temp_dir(),'fuel-png-');$fake=tempnam(sys_get_temp_dir(),'fuel-fake-');$big=tempnam(sys_get_temp_dir(),'fuel-big-');$pdf=tempnam(sys_get_temp_dir(),'fuel-pdf-');
 file_put_contents($png,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));file_put_contents($fake,'<?php not an image');
 file_put_contents($big,file_get_contents($png).str_repeat('x',6*1024*1024));
+$sampleReceipt=$argv[1]??$png;if(!is_file($sampleReceipt))throw new RuntimeException('Sample receipt image not found.');
 require_once $root.'/tests/support/document_pdf.php';file_put_contents($pdf,toursphere_test_document_pdf(['TEST ONLY - FUEL RECEIPT UPLOAD VALIDATION','Not a genuine receipt.']));
-$server=proc_open([PHP_BINARY,'-d','display_errors=stderr','-d','upload_tmp_dir='.$root.'/tmp','-S',$address,$root.'/tests/fuel_operations_http_fixture.php'],[0=>['pipe','r'],1=>['file',$log,'a'],2=>['file',$log,'a']],$pipes,$root,$env);fclose($pipes[0]);
+$server=proc_open([PHP_BINARY,'-d','display_errors=stderr','-d','session.save_path='.$root.'/tmp','-d','upload_tmp_dir='.$root.'/tmp','-S',$address,$root.'/tests/fuel_operations_http_fixture.php'],[0=>['pipe','r'],1=>['file',$log,'a'],2=>['file',$log,'a']],$pipes,$root,$env);fclose($pipes[0]);
 function fuel_http(array $fields=[],?string $file=null,string $name='receipt.png',string $role='driver',string $endpoint='submit'):array {
  global $address,$token;$c=curl_init('http://'.$address.'/'.$endpoint);if($file)$fields['receipt']=new CURLFile($file,'image/png',$name);
  curl_setopt_array($c,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$fields,CURLOPT_HTTPHEADER=>['X-Test-Token: '.$token,'X-Test-Role: '.$role],CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>25]);$body=curl_exec($c);curl_close($c);$result=json_decode($body,true);if(!$result)throw new RuntimeException('Unexpected HTTP response: '.$body);return $result;
@@ -19,6 +20,10 @@ try{
  foreach([[[],null,'receipt.png','driver'],[[],$png,'receipt.php','driver'],[[],$fake,'fake.png','driver'],[['csrf'=>'bad'],$png,'receipt.png','driver'],[['fuel_type'=>'Gasoline'],$png,'receipt.png','driver'],[['total_cost'=>481],$png,'receipt.png','driver'],[[],$png,'receipt.png','fleet_manager'],[[],$png,'receipt.png','staff']] as [$fields,$file,$name,$role]){$r=fuel_http($fields,$file,$name,$role);if($r['saved']||!$r['public_unchanged'])throw new RuntimeException('Invalid upload or unauthorized mutation accepted.');$n++;}
  $r=fuel_http([],$big,'large.png');if($r['saved']||!$r['public_unchanged'])throw new RuntimeException('Oversized receipt accepted.');$n++;
  $r=fuel_http([],$pdf,'receipt.pdf');if(!$r['saved']||!$r['hash_valid']||!$r['public_unchanged'])throw new RuntimeException('Valid PDF upload failed.');$n++;
+ $r=fuel_http(['liters'=>'1','price_per_liter'=>'95.95','total_cost'=>'95.95'],$sampleReceipt,'sample-1-liter.png','driver','in-transit');
+ if(!$r['saved']||$r['status']!=='Submitted'||(float)$r['total']!==95.95||!$r['public_unchanged'])throw new RuntimeException('Driver 1-liter submission during In Transit failed.');$n++;
+ $r=fuel_http(['liters'=>'1','price_per_liter'=>'95.95','total_cost'=>'95.95'],$png,'sample-1-liter.png','driver','in-transit-no-authorization');
+ if($r['saved']||!$r['public_unchanged'])throw new RuntimeException('Missing refueling authorization accepted during In Transit.');$n++;
  $r=fuel_http([],null,'','dispatcher','review');if($r['status']!=='Pending Verification'||$r['verified_cost']!==null)throw new RuntimeException('Dispatcher actual confirmation handler failed.');$n++;
  $r=fuel_http([],null,'','fleet_admin','review');if($r['status']!=='Verified'||(float)$r['verified_cost']!==480.0)throw new RuntimeException('Admin actual verification handler failed.');$n++;
  $r=fuel_http(['decision'=>'return','reason'=>''],null,'','fleet_admin','review');if($r['status']!=='Pending Verification')throw new RuntimeException('Admin return without reason accepted.');$n++;

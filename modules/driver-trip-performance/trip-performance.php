@@ -4,6 +4,10 @@ require_once dirname(__DIR__, 2) . '/includes/bootstrap.php';
 require_login();
 require_once ROOT_PATH.'/includes/trip_performance.php';
 if(!performance_access($current_user)){http_response_code(403);exit('Forbidden');}
+if(has_role('driver')){
+ require ROOT_PATH.'/modules/driver-trip-performance/my-trip-performance.php';
+ return;
+}
 $_SESSION['trip_performance_csrf'] ??= bin2hex(random_bytes(32));
 
 $pdo = db();
@@ -21,6 +25,15 @@ foreach($pdo->query('SELECT id,name FROM drivers ORDER BY id') as $driver){
     $perf_counts[]=['count'=>(int)$delivery['count']];
 }
 
+$driverTotal = count($perf_labels);
+$driverPerPage = 5;
+$driverTotalPages = max(1, (int)ceil($driverTotal / $driverPerPage));
+$driverPage = max(1, min($driverTotalPages, (int)($_GET['driver_page'] ?? 1)));
+$driverOffset = ($driverPage - 1) * $driverPerPage;
+$pagedPerfLabels = array_slice($perf_labels, $driverOffset, $driverPerPage);
+$pagedPerfData = array_slice($perf_data, $driverOffset, $driverPerPage);
+$pagedPerfCounts = array_slice($perf_counts, $driverOffset, $driverPerPage);
+
 $tripTrendRows = $deliveryKpis['overall_score_trend'];
 $tripTrendLabels = array_column($tripTrendRows, 'trip_id');
 $tripTrendData = array_map('floatval', array_column($tripTrendRows, 'score'));
@@ -30,9 +43,9 @@ $chart_data = [
     'chart-driver-on-time' => [
         'type'   => 'bar',
         'label'  => 'Average On-Time Delivery Score /100',
-        'labels' => $perf_labels,
-        'data'   => $perf_data,
-        'evaluation_counts' => $perf_counts,
+        'labels' => $pagedPerfLabels,
+        'data'   => $pagedPerfData,
+        'evaluation_counts' => $pagedPerfCounts,
         'tooltip_value_only' => true,
         'unit' => 'score',
         'color'  => '#27AE60',
@@ -81,10 +94,34 @@ require ROOT_PATH . '/includes/header.php';
       <h4 class="fw-bold mb-3 fs-6">Average On-Time Delivery Score by Driver</h4>
       <p class="small text-muted-custom mb-2"><strong>Uses the numeric On-Time Delivery scores from finalized evaluations.</strong> One score of 80 displays 80/100. This is one criterion, separate from the overall performance score.</p>
       <div style="height: 240px;">
-        <?php if($perf_labels): ?><canvas id="chart-driver-on-time"></canvas>
+        <?php if($pagedPerfLabels): ?><canvas id="chart-driver-on-time"></canvas>
         <?php else: ?><div class="h-100 d-flex flex-column align-items-center justify-content-center text-muted-custom" role="status"><strong>No data</strong><span class="small text-center mt-1">No qualifying finalized On-Time Delivery scores yet.</span></div><?php endif; ?>
       </div>
-      <?php if($perf_labels): ?><ul class="list-unstyled small mb-0 mt-3" aria-label="Finalized evaluation counts by driver"><?php foreach($perf_counts as $index=>$counts): ?><li class="d-flex flex-wrap justify-content-between gap-2 border-top py-2"><strong><?= e($perf_labels[$index]) ?></strong><span><?= $counts['count'] ?> finalized evaluation<?= $counts['count']===1?'':'s' ?></span></li><?php endforeach; ?></ul><?php endif; ?>
+      <?php if($pagedPerfLabels): ?>
+      <ul class="list-unstyled small mb-0 mt-3" aria-label="Finalized evaluation counts by driver"><?php foreach($pagedPerfCounts as $index=>$counts): ?><li class="d-flex flex-wrap justify-content-between gap-2 border-top py-2"><strong><?= e($pagedPerfLabels[$index]) ?></strong><span><?= $counts['count'] ?> finalized evaluation<?= $counts['count']===1?'':'s' ?></span></li><?php endforeach; ?></ul>
+      <?php
+        $driverPageUrl = static function(int $p): string {
+          $q = $_GET;
+          unset($q['trip']);
+          $q['driver_page'] = $p;
+          return '?' . http_build_query($q);
+        };
+      ?>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+        <span class="small text-muted-custom">Showing <?= $driverOffset + 1 ?>–<?= min($driverOffset + $driverPerPage, $driverTotal) ?> of <?= $driverTotal ?> drivers</span>
+        <?php if($driverTotalPages > 1): ?>
+        <nav aria-label="Driver On-Time Delivery Score pages">
+          <ul class="pagination pagination-sm mb-0">
+            <li class="page-item <?= $driverPage <= 1 ? 'disabled' : '' ?>"><a class="page-link" href="<?= e($driverPageUrl(max(1, $driverPage - 1))) ?>" aria-label="Previous driver page">&lsaquo;</a></li>
+            <?php for($dp = 1; $dp <= $driverTotalPages; $dp++): ?>
+            <li class="page-item <?= $dp === $driverPage ? 'active' : '' ?>"><a class="page-link" href="<?= e($driverPageUrl($dp)) ?>"<?= $dp === $driverPage ? ' aria-current="page"' : '' ?>><?= $dp ?></a></li>
+            <?php endfor; ?>
+            <li class="page-item <?= $driverPage >= $driverTotalPages ? 'disabled' : '' ?>"><a class="page-link" href="<?= e($driverPageUrl(min($driverTotalPages, $driverPage + 1))) ?>" aria-label="Next driver page">&rsaquo;</a></li>
+          </ul>
+        </nav>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
     </div>
   </div>
   <div class="col-lg-5">

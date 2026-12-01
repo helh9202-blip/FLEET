@@ -1,6 +1,7 @@
 <?php
  
 require_once dirname(__DIR__) . '/includes/bootstrap.php';
+require_once ROOT_PATH.'/includes/maintenance.php';
 require_login();
 require_permission('driver.portal');
 
@@ -22,6 +23,7 @@ if (!in_array($issueType, $allowedIssues, true) || !in_array($severity, $allowed
 }
 
 try {
+    if(empty($_SESSION['driver_issue_csrf'])||!is_string($_POST['csrf']??null)||!hash_equals($_SESSION['driver_issue_csrf'],$_POST['csrf']))throw new RuntimeException('Session expired. Refresh My Vehicle and try again.');
     $pdo = db();
     $pdo->beginTransaction();
 
@@ -52,20 +54,14 @@ try {
             "SELECT t.id FROM trips t
                JOIN reservations r ON r.id = t.reservation_id
               WHERE t.id = ? AND t.vehicle_id = ? AND r.assigned_driver_id = ?
-                AND t.status IN ('Scheduled','Assigned','Dispatched','In Transit')"
+                AND t.status IN ('Scheduled','Assigned','Dispatched','In Transit','Returning to Depot')"
         );
         $tripStmt->execute([$tripId, $vehicleId, $driver['id']]);
         $sourceTripId = $tripStmt->fetchColumn() ?: null;
         if (!$sourceTripId) throw new RuntimeException('The selected trip is not an active assignment.');
     }
 
-    $workOrderId = next_sequential_id($pdo, 'maintenance_orders', 'id', 'WO-2026-');
-    $notes = "Driver issue report: {$description}";
-    $pdo->prepare(
-        'INSERT INTO maintenance_orders
-            (id, vehicle_id, service_type, priority, scheduled_date, status, estimated_cost, notes, source_trip_id)
-         VALUES (?, ?, ?, ?, CURRENT_DATE, ?, 0, ?, ?)'
-    )->execute([$workOrderId, $vehicleId, $issueType, $severity, 'Scheduled', $notes, $sourceTripId]);
+    $workOrderId = maintenance_report_issue($pdo,$vehicleId,$sourceTripId,$issueType,$severity,$description,$current_user);
 
      
     if ($vehicle['status'] === 'On Trip') {

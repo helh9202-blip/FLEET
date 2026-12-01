@@ -12,6 +12,8 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 const App = {
+  cargoName(r) { return [r.cargoCategory, r.cargoType].filter(Boolean).join(' · ') || 'Cargo not specified'; },
+  cargoQuantity(r) { return String(r.cargoQuantity ?? 'Not recorded') + ' ' + String(r.cargoUnit || 'Units').toLowerCase(); },
   charts: {},
   notificationsFilter: "All",
 
@@ -721,13 +723,13 @@ const App = {
         <div class="row g-2 small text-center mb-3">
           <div class="col-4 p-2 bg-light rounded"><div class="fw-bold fs-6">${payload.tripCount}</div><div class="text-muted-custom">Total Trips</div></div>
           <div class="col-4 p-2 bg-light rounded"><div class="fw-bold fs-6 text-success">${payload.onTimeRate}</div><div class="text-muted-custom">${this.escapeHtml(payload.onTimeMetricLabel || "On-Time")}</div></div>
-          <div class="col-4 p-2 bg-light rounded"><div class="fw-bold fs-6 text-primary">${payload.safetyScore}</div><div class="text-muted-custom">Safety Pts</div></div>
+          <div class="col-4 p-2 bg-light rounded"><div class="fw-bold fs-6 text-primary">${payload.safetyScore == null ? 'Not evaluated' : `${Number(payload.safetyScore).toFixed(2)}/100`}</div><div class="text-muted-custom">Safety Score</div></div>
         </div>
 
         <h5 class="fw-bold mb-2 small text-uppercase text-muted-custom">${Object.hasOwn(payload, 'performanceScore') ? 'Trip Performance' : 'Requester Ratings'}</h5>
         <div class="p-2 border rounded small mb-3">
           ${Object.hasOwn(payload, 'performanceScore')
-            ? `<div class="d-flex justify-content-between align-items-center"><strong>${payload.performanceScore == null ? 'Not evaluated' : `${Number(payload.performanceScore).toFixed(2)}/100`}</strong><span class="text-muted-custom">${Number(payload.evaluatedTrips) || 0} evaluated trips</span></div><div class="text-muted-custom mt-1">Average overall score from finalized Trip Performance evaluations.</div>`
+            ? `<div class="d-flex justify-content-between align-items-center"><strong>${payload.performanceScore == null ? 'Not evaluated' : `${Number(payload.performanceScore).toFixed(2)}/100`}</strong><span class="text-muted-custom">${Number(payload.evaluatedTrips) || 0} evaluated trips</span></div><div class="text-muted-custom mt-1">Average saved overall score from finalized evaluations of verified deliveries; development simulations excluded.</div>`
             : payload.ratingCount > 0
             ? `<div class="d-flex justify-content-between align-items-center"><strong class="text-warning"><i class="bi bi-star-fill me-1"></i>${Number(payload.rating).toFixed(2)}/5</strong><span class="text-muted-custom">${payload.ratingCount} rating${payload.ratingCount === 1 ? "" : "s"}</span></div>
                ${(payload.recentReviews || []).length ? `<div class="mt-2 pt-2 border-top">${payload.recentReviews.map((review) => `<div class="mb-2"><span class="text-warning">${"★".repeat(Number(review.stars))}${"☆".repeat(5 - Number(review.stars))}</span>${review.feedback ? `<div class="text-muted-custom">${this.escapeHtml(review.feedback)}</div>` : ""}</div>`).join("")}</div>` : ""}`
@@ -783,7 +785,7 @@ const App = {
         </div>
         <div class="row g-3 small">
           <div class="col-md-6"><span class="text-muted-custom">Required Vehicle Type:</span> <strong>${this.escapeHtml(r.requiredVehicleType || "Not recorded")}</strong></div>
-          <div class="col-md-6"><span class="text-muted-custom">${r.requestKind==='Cargo' ? 'Cargo / Quantity' : 'Required Capacity'}:</span> <strong>${r.requestKind==='Cargo' ? this.escapeHtml(r.cargoType)+' · '+this.escapeHtml(r.cargoQuantity)+' units' : r.requiredCapacity ? Number(r.requiredCapacity) + " passengers" : "Not recorded"}</strong></div>
+          <div class="col-md-6"><span class="text-muted-custom">${r.requestKind==='Cargo' ? 'Cargo / Quantity' : 'Required Capacity'}:</span> <strong>${r.requestKind==='Cargo' ? this.escapeHtml(this.cargoName(r))+' · '+this.escapeHtml(this.cargoQuantity(r)) : r.requiredCapacity ? Number(r.requiredCapacity) + " passengers" : "Not recorded"}</strong></div>
           <div class="col-md-6"><span class="text-muted-custom">Assigned Vehicle:</span> <strong>${r.assignedVehicle || "Pending"}</strong></div>
           <div class="col-md-6"><span class="text-muted-custom">Assigned Driver:</span> <strong>${r.assignedDriver || "Pending"}</strong></div>
           <div class="col-md-6"><span class="text-muted-custom">Departure Time:</span> <strong>${r.departureDate} ${r.departureTime}</strong></div>
@@ -825,7 +827,7 @@ const App = {
         <section class="assignment-summary" aria-label="Reservation summary">
           <div class="assignment-summary-heading"><div class="assignment-summary-identity"><span class="assignment-reservation-id">${esc(r.id)}</span><span class="assignment-status is-available">${esc(r.status)}</span></div><span class="assignment-status assignment-passengers">${r.requestKind === 'Cargo' ? esc(r.cargoWeightKg)+' kg · '+esc(r.cargoVolumeM3)+' m³' : Number(r.passengerCount)+' Passengers'}</span></div>
           <strong class="assignment-customer">${esc(r.clientName)}</strong>
-          <div class="assignment-summary-bottom"><span class="assignment-route"><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(r.origin)} → ${esc(r.destination)}</span><div class="assignment-requirements"><span><i class="bi bi-truck" aria-hidden="true"></i> ${esc(r.requiredVehicleType || (r.requestKind==='Cargo' ? 'Cargo vehicle' : 'Any vehicle type'))}</span><span>${r.requestKind==='Cargo' ? esc(r.cargoType)+' · '+esc(r.cargoQuantity)+' units' : 'Minimum <span data-minimum>'+Number(r.requiredCapacity || r.passengerCount)+' seats</span>'}</span></div></div>
+          <div class="assignment-summary-bottom"><span class="assignment-route"><i class="bi bi-geo-alt" aria-hidden="true"></i> ${esc(r.origin)} → ${esc(r.destination)}</span><div class="assignment-requirements"><span><i class="bi bi-truck" aria-hidden="true"></i> ${esc(r.requiredVehicleType || (r.requestKind==='Cargo' ? 'Cargo vehicle' : 'Any vehicle type'))}</span><span>${r.requestKind==='Cargo' ? esc(this.cargoName(r))+' · '+esc(this.cargoQuantity(r)) : 'Minimum <span data-minimum>'+Number(r.requiredCapacity || r.passengerCount)+' seats</span>'}</span></div></div>
           ${r.requestKind==='Cargo' ? '<p class="small mb-0">Special handling: '+esc(r.specialHandling || 'None')+'</p>' : ''}
         </section>
         <section><h5><i class="bi bi-truck" aria-hidden="true"></i> Vehicle Assignment</h5><div data-assignment-message role="status" aria-live="polite">Checking fleet and driver availability…</div><div data-vehicle-options></div></section>

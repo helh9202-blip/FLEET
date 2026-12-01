@@ -2,6 +2,7 @@
  
 require_once dirname(__DIR__, 2) . '/includes/bootstrap.php';
 require_once ROOT_PATH . '/includes/vehicle_document.php';
+require_once ROOT_PATH.'/includes/maintenance.php';
 require_login();
 require_permission('driver.portal');
 
@@ -47,7 +48,7 @@ if ($driver) {
         $tripStmt = $pdo->prepare(
             "SELECT t.id FROM trips t JOIN reservations r ON r.id=t.reservation_id
               WHERE t.vehicle_id=? AND r.assigned_driver_id=?
-                AND t.status IN ('Scheduled','Assigned','Dispatched','In Transit')
+                AND t.status IN ('Scheduled','Assigned','Dispatched','In Transit','Returning to Depot')
               ORDER BY CASE WHEN t.status='In Transit' THEN 0 ELSE 1 END, t.created_at DESC LIMIT 1"
         );
         if (!$activeTrip) {
@@ -55,7 +56,7 @@ if ($driver) {
             $activeTrip = $tripStmt->fetchColumn() ?: null;
         }
         $reportStmt = $pdo->prepare(
-            "SELECT id, service_type, priority, status, created_at FROM maintenance_orders
+            "SELECT id, COALESCE(reported_issue_type,service_type) service_type, priority, status, created_at FROM maintenance_orders
               WHERE vehicle_id=? AND notes LIKE 'Driver issue report:%' ORDER BY created_at DESC LIMIT 5"
         );
         $reportStmt->execute([$vehicle['id']]);
@@ -65,6 +66,7 @@ if ($driver) {
 
 $active_page = 'driver-vehicle';
 $page_title  = 'My Vehicle';
+$maintenanceBlock=$vehicle?maintenance_creation_block_reason($pdo,$vehicle):'';
 require ROOT_PATH . '/includes/header.php';
 ?>
 
@@ -102,7 +104,7 @@ require ROOT_PATH . '/includes/header.php';
         <table class="table table-sm border-0 small mb-0">
           <tr><td class="text-muted-custom">Vehicle Type:</td><td class="fw-semibold"><?= e($vehicle['type']) ?></td></tr>
           <tr><td class="text-muted-custom">Passenger Capacity:</td><td class="fw-semibold"><?= (int)$vehicle['capacity'] ?> Persons</td></tr>
-          <tr><td class="text-muted-custom">Current Status:</td><td><span class="status-badge status-available"><?= e($vehicle['status']) ?></span></td></tr>
+          <tr><td class="text-muted-custom">Current Status:</td><td><span class="status-badge <?= status_badge_class($vehicle['status']) ?>"><?= e($vehicle['status']) ?></span></td></tr>
           <tr><td class="text-muted-custom">Odometer:</td><td class="fw-semibold"><?= number_format((int)$vehicle['odometer']) ?> km</td></tr>
           <tr><td class="text-muted-custom">Next Maintenance:</td><td class="fw-semibold"><?= e($vehicle['next_maintenance']) ?></td></tr>
           <tr><td class="text-muted-custom">Current Location:</td><td class="fw-semibold"><?= e($vehicle['location']) ?></td></tr>
@@ -138,7 +140,9 @@ require ROOT_PATH . '/includes/header.php';
     </div>
   </div>
   <div class="tc-card-body">
+    <?php if($maintenanceBlock): ?><div class="alert alert-warning mb-0" role="status"><strong>Maintenance already open</strong><p class="mb-0 mt-1"><?= e($maintenanceBlock) ?></p><small>For an additional safety concern, contact Dispatch so it can be added to the existing order.</small></div><?php else: ?>
     <form method="post" action="<?= BASE_URL ?>/actions/driver-vehicle-issue.php" class="row g-3">
+      <input type="hidden" name="csrf" value="<?= e($_SESSION['driver_issue_csrf']??=bin2hex(random_bytes(32))) ?>">
       <input type="hidden" name="vehicle_id" value="<?= e($vehicle['id']) ?>">
       <input type="hidden" name="trip_id" value="<?= e($activeTrip) ?>">
       <input type="hidden" name="return" value="<?= e(BASE_URL . '/modules/driver-portal/driver-vehicle.php') ?>">
@@ -167,6 +171,7 @@ require ROOT_PATH . '/includes/header.php';
         <button class="tc-btn tc-btn-primary" type="submit"><i class="bi bi-send"></i> Submit Issue Report</button>
       </div>
     </form>
+    <?php endif; ?>
   </div>
 </div>
 

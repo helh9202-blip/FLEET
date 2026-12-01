@@ -1,7 +1,9 @@
 <?php
 if(PHP_SAPI!=='cli') { http_response_code(404); exit; }
 require dirname(__DIR__).'/includes/bootstrap.php';
+require ROOT_PATH.'/includes/reports.php';
 $file=ROOT_PATH.'/tmp/reports-test-sessions.json'; $sessions=[]; $passed=0;
+$expectedPeriod=reports_period(['period'=>'previous_month']);
 function reports_http_check(bool $ok,string $message): void { global $passed; if(!$ok) throw new RuntimeException($message); $passed++; }
 function reports_http_request(string $id,string $path): array {
  $c=curl_init('http://localhost/fleet/'.$path); curl_setopt_array($c,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_COOKIE=>session_name().'='.$id,CURLOPT_TIMEOUT=>60,CURLOPT_HEADER=>true]);
@@ -14,21 +16,21 @@ try {
   $id=bin2hex(random_bytes(24)); session_id($id); session_start(); $_SESSION=['user_id'=>(int)$uid,'last_valid_activity'=>time()]; session_write_close(); $sessions[$role]=$id;
   [$status,$body]=reports_http_request($id,'reports.php?period=previous_month'); $allowed=in_array($role,['fleet_admin','fleet_manager','dispatcher'],true);
   reports_http_check($status===($allowed?200:403),'Reports page '.$role);
-  if($allowed) { reports_http_check(substr_count($body,'class="tc-card report-card"')===($role==='dispatcher'?2:6),'Only permitted cards '.$role); reports_http_check(!str_contains($body,'August 2026') && str_contains($body,'September 1, 2026'),'Dynamic period'); }
+  if($allowed) { reports_http_check(substr_count($body,'class="tc-card report-card"')===($role==='dispatcher'?2:6),'Only permitted cards '.$role); reports_http_check(str_contains($body,$expectedPeriod['label']),'Dynamic period'); }
   foreach(['fleet','reservations','trips','fuel','drivers','route'] as $type) {
    $can=$allowed && ($role!=='dispatcher' || in_array($type,['reservations','trips'],true));
    [$status,$body,$headers]=reports_http_request($id,'report-preview.php?report='.$type.'&period=previous_month');
    reports_http_check($status===($can?302:403),'Preview authorization '.$role.' '.$type);
    if($can) {
     preg_match('/snapshot=([a-f0-9]{40})/',$headers,$match); reports_http_check(!empty($match[1]),'Preview snapshot'); $token=$match[1];
-    [$status,$body]=reports_http_request($id,'report-preview.php?snapshot='.$token); reports_http_check($status===200 && str_contains($body,'Operational Summary') && !str_contains($body,'Warning:'),'Preview data renders');
+    [$status,$body]=reports_http_request($id,'report-preview.php?snapshot='.$token); reports_http_check($status===200 && str_contains($body,'Report Summary') && str_contains($body,'Apply Filters') && str_contains($body,'name="from"') && !str_contains($body,'Warning:'),'Preview data renders');
     if($role==='fleet_admin' && $type==='fuel') $adminToken=$token;
    }
    foreach(['csv','xlsx','pdf'] as $format) {
     [$status,$body,$headers]=reports_http_request($id,'actions/export.php?report='.$type.'&period=previous_month&format='.$format);
     reports_http_check($status===($can?200:403),'Export authorization '.$role.' '.$type.' '.$format);
     if($can) {
-     reports_http_check(str_contains($headers,'TourSphere_') && str_contains($headers,'2026-09.'.$format),'Filename');
+     reports_http_check(str_contains($headers,'TourSphere_') && str_contains($headers,substr($expectedPeriod['from'],0,7).'.'.$format),'Filename');
      reports_http_check($format==='xlsx'?str_starts_with($body,'PK'):($format==='pdf'?str_starts_with($body,'%PDF'):str_starts_with($body,"\xEF\xBB\xBF")),'Real format');
      reports_http_check(str_contains($headers,'X-Report-Snapshot: '.$token),'Export reuses preview dataset');
     }

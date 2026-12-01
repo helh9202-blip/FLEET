@@ -98,6 +98,7 @@ require ROOT_PATH . '/includes/header.php';
     </strong>
     — follow the dispatch-approved itinerary. Route adjustments are managed by your dispatcher.
   </div>
+  <?php if($nextTrip&&($nextTrip['request_kind']??'Passenger')==='Cargo'): ?><p class="small"><strong>Cargo: <?= e(cargo_display_name($nextTrip)) ?></strong> · <?= e(cargo_quantity_display($nextTrip)) ?></p><?php endif; ?>
   <div class="row g-3" id="driver-route-summary">
     <?php if ($balanced): ?>
       <div class="col-md-3"><div class="p-2 border rounded bg-light text-center"><div class="text-muted-custom small">Approved Mode</div><div class="fw-bold mt-1"><i class="bi bi-stars text-primary me-1"></i><?= e($savedRoute['selected_mode'] ?? 'Balanced') ?></div></div></div>

@@ -13,7 +13,11 @@ function single_packet(array $who): int {
 }
 $first=single_packet($driver);
 perf_check(count(performance_evidence($pdo,'T-ONEFILE'))===1,'First upload accepted');
-perf_reject(fn()=>single_packet($dispatcher),'Second uploaded file rejected across users');
+$additional=[];
+for($i=0;$i<4;$i++)$additional[]=single_packet($dispatcher);
+perf_check(count(performance_evidence($pdo,'T-ONEFILE'))===5,'Five uploads accepted across assigned users');
+perf_reject(fn()=>single_packet($dispatcher),'Sixth upload rejected');
+foreach($additional as $extra)perf_tx(fn()=>performance_remove_upload($pdo,'T-ONEFILE',$extra,$dispatcher));
 perf_reject(fn()=>performance_remove_upload($pdo,'T-ONEFILE',$first,$manager),'Unrelated removal role rejected');
 perf_reject(fn()=>performance_remove_upload($pdo,'T-PERF',$first,$dispatcher),'Cross-trip removal rejected');
 perf_tx(fn()=>performance_remove_upload($pdo,'T-ONEFILE',$first,$driver));
@@ -33,4 +37,4 @@ perf_tx(fn()=>performance_evaluate($pdo,'T-ONEFILE',$evaluationInput,$dispatcher
 perf_check((int)$pdo->query("SELECT count(*) FROM trip_performance_evaluations WHERE trip_id='T-ONEFILE'")->fetchColumn()===1,'One verified packet plus system records supports completion evaluation');
 perf_reject(fn()=>performance_remove_upload($pdo,'T-ONEFILE',$replacement,$dispatcher),'File linked in saved evaluation cannot be removed silently');
 perf_reject(fn()=>performance_remove_upload($pdo,'T-ONEFILE',$linked,$dispatcher),'System records are not removable uploads');
-echo "$checks single-upload, removal, replacement and combined-packet checks passed using temporary tables and synthetic files.\n";
+echo "$checks multiple-upload, removal, replacement and combined-packet checks passed using temporary tables and synthetic files.\n";

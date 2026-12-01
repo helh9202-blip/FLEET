@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/fuel_receipts.php';
+require_once __DIR__.'/trip_performance_questions.php';
 const PERFORMANCE_CRITERIA=['on_time'=>'On-Time Delivery','completion'=>'Delivery Completion','safety'=>'Safety','fuel'=>'Fuel Efficiency','documentation'=>'Documentation','conduct'=>'Driver Conduct'];
 const PERFORMANCE_DEFAULT_WEIGHTS=['on_time'=>25,'completion'=>25,'safety'=>20,'fuel'=>15,'documentation'=>10,'conduct'=>5];
 function performance_reviewer(array $actor): bool {return in_array($actor['role_code']??'',['fleet_manager','fleet_admin'],true);}
@@ -39,7 +40,7 @@ function performance_audit(PDO $pdo,string $action,string $id,array $actor,$old,
 }
 function performance_trip(PDO $pdo,string $id,array $actor,bool $lock=false): array {
  if(!performance_access($actor))throw new RuntimeException('Trip Performance access denied.');
- $q=$pdo->prepare("SELECT t.*,r.request_kind,r.status AS reservation_status,r.return_date,r.return_time,r.cargo_type,r.cargo_weight_kg,r.departure_date,r.departure_time,d.name AS driver_name,d.user_id AS driver_user_id,EXISTS(SELECT 1 FROM reservation_events ev WHERE ev.reservation_id=r.id AND ev.status='Verified Completed') AS delivery_verified FROM trips t JOIN reservations r ON r.id=t.reservation_id LEFT JOIN drivers d ON d.id=t.driver_id WHERE t.id=?".($lock?' FOR UPDATE OF t':''));$q->execute([$id]);$trip=$q->fetch();
+ $q=$pdo->prepare("SELECT t.*,r.request_kind,r.status AS reservation_status,r.return_date,r.return_time,r.cargo_type,r.cargo_category,r.cargo_unit,r.cargo_quantity,r.cargo_weight_kg,r.departure_date,r.departure_time,d.name AS driver_name,d.user_id AS driver_user_id,EXISTS(SELECT 1 FROM reservation_events ev WHERE ev.reservation_id=r.id AND ev.status='Verified Completed') AS delivery_verified FROM trips t JOIN reservations r ON r.id=t.reservation_id LEFT JOIN drivers d ON d.id=t.driver_id WHERE t.id=?".($lock?' FOR UPDATE OF t':''));$q->execute([$id]);$trip=$q->fetch();
  if(!$trip||$trip['request_kind']!=='Cargo'||($actor['role_code']==='driver'&&(int)$trip['driver_user_id']!==(int)$actor['id']))throw new RuntimeException('Cargo trip not found or access denied.');
  $q=$pdo->prepare("SELECT id,event_time FROM trip_timeline WHERE trip_id=? AND title='Arrived' ORDER BY sort_order,id LIMIT 1");$q->execute([$id]);$arrival=$q->fetch();$trip['arrival_event']=$arrival?:null;return $trip;
 }
@@ -61,9 +62,22 @@ function performance_delivery_kpis(PDO $pdo): array {
  AND t.current_step='Verified Completed'
  AND EXISTS (SELECT 1 FROM reservation_events ev WHERE ev.reservation_id=r.id AND ev.status='Verified Completed')
  AND (COALESCE(r.cargo_type,'')||' '||COALESCE(r.notes,'')||' '||COALESCE(t.completion_notes,'')) !~* 'DEVELOPMENT (TEST|SIMULATION)'")->fetchAll();
- $measurable=0;$onTime=0;$delay=0.0;$delayMeasurable=0;$byDriver=[];$deliveryVariances=[];$scoreTotal=0.0;$scoreCount=0;$scoreByDriver=[];$overallTrend=[];
+ $measurable=0;$onTime=0;$delay=0.0;$delayMeasurable=0;$byDriver=[];$deliveryVariances=[];$scoreTotal=0.0;$scoreCount=0;$scoreByDriver=[];$overallTrend=[];$evaluationByDriver=[];
  foreach($rows as $trip){
-  if(is_numeric($trip['finalized_overall_score'])&&!empty($trip['finalized_at']))$overallTrend[]=['trip_id'=>$trip['id'],'score'=>(float)$trip['finalized_overall_score'],'finalized_at'=>$trip['finalized_at']];
+  if(is_numeric($trip['finalized_overall_score'])&&!empty($trip['finalized_at'])){
+   $overallTrend[]=['trip_id'=>$trip['id'],'score'=>(float)$trip['finalized_overall_score'],'finalized_at'=>$trip['finalized_at']];
+   if(!empty($trip['driver_id'])){
+    $id=$trip['driver_id'];$evaluationByDriver[$id]??=['count'=>0,'total'=>0.0,'average'=>null,'criteria'=>[]];
+    $evaluationByDriver[$id]['count']++;$evaluationByDriver[$id]['total']+=(float)$trip['finalized_overall_score'];
+    $savedScores=json_decode($trip['finalized_scores']??'{}',true)?:[];
+    foreach(PERFORMANCE_CRITERIA as $key=>$label){
+     $summary=&$evaluationByDriver[$id]['criteria'][$key];$summary??=['count'=>0,'total'=>0.0,'average'=>null];
+     $assessment=$savedScores[$key]??[];$value=$assessment['score']??null;
+     if(($assessment['status']??'')!=='excluded'&&is_numeric($value)&&(float)$value>=0&&(float)$value<=100){$summary['count']++;$summary['total']+=(float)$value;}
+     unset($summary);
+    }
+   }
+  }
   $trip['arrival_event']=$trip['arrival_id']?['id'=>$trip['arrival_id'],'event_time'=>$trip['arrival_time']]:null;
   $timing=performance_timing($trip);$variance=$timing['variance_minutes'];
   $assessment=(json_decode($trip['finalized_scores']??'{}',true)?:[])['on_time']??[];
@@ -91,6 +105,12 @@ function performance_delivery_kpis(PDO $pdo): array {
    $byDriver[$id][$isOnTime?'on_time':'late']++;
   }
  }
+ foreach($evaluationByDriver as &$summary){
+  $summary['average']=round($summary['total']/$summary['count'],2);
+  foreach($summary['criteria'] as &$criterion)$criterion['average']=$criterion['count']?round($criterion['total']/$criterion['count'],2):null;
+  unset($criterion);
+ }
+ unset($summary);
  foreach($byDriver as &$driver)$driver['on_time_rate']=100*$driver['on_time']/$driver['measurable'];
  unset($driver);
  foreach($scoreByDriver as &$driver)$driver['average']=round($driver['total']/$driver['count'],2);
@@ -101,7 +121,7 @@ function performance_delivery_kpis(PDO $pdo): array {
  WHERE request_kind='Cargo' AND (COALESCE(cargo_type,'')||' '||COALESCE(notes,'')) !~* 'DEVELOPMENT (TEST|SIMULATION)'")->fetch();
  return ['completed'=>count($rows),'measurable'=>$measurable,'on_time_count'=>$onTime,'on_time_rate'=>$measurable?100*$onTime/$measurable:null,
  'average_delay'=>$delayMeasurable?$delay/$delayMeasurable:null,'cancellation_rate'=>(int)$requests['total']?100*(int)$requests['cancelled']/(int)$requests['total']:null,'by_driver'=>$byDriver,'delivery_variances'=>$deliveryVariances,
- 'on_time_score'=>$scoreCount?round($scoreTotal/$scoreCount,2):null,'on_time_score_count'=>$scoreCount,'on_time_score_by_driver'=>$scoreByDriver,'overall_score_trend'=>$overallTrend];
+ 'on_time_score'=>$scoreCount?round($scoreTotal/$scoreCount,2):null,'on_time_score_count'=>$scoreCount,'on_time_score_by_driver'=>$scoreByDriver,'overall_score_trend'=>$overallTrend,'evaluation_summary_by_driver'=>$evaluationByDriver];
 }
 function performance_evidence(PDO $pdo,string $tripId): array {
  $q=$pdo->prepare("SELECT e.*,u.name AS verifier_name FROM trip_performance_evidence e LEFT JOIN users u ON u.id=e.verified_by WHERE e.trip_id=? AND e.snapshot->>'removed_at' IS NULL ORDER BY e.id");$q->execute([$tripId]);return $q->fetchAll();
@@ -141,7 +161,7 @@ function performance_add_evidence(PDO $pdo,string $tripId,array $input,array $ac
  $record=null;
  if($source!=='upload'){$record=performance_sources($pdo,$trip)[$source]??null;if(!$record)throw new RuntimeException('Select an available trip evidence source.');if($actor['role_code']!=='dispatcher')throw new RuntimeException('Only Dispatcher may link system evidence.');}
  else {
-  foreach(performance_evidence($pdo,$tripId) as $existing)if($existing['stored_filename'])throw new RuntimeException('Only one uploaded document is allowed per trip. Remove the existing file before uploading its replacement.');
+  if(count(array_filter(performance_evidence($pdo,$tripId),fn($existing)=>!empty($existing['stored_filename'])))>=PERFORMANCE_UPLOAD_LIMIT)throw new RuntimeException('Up to '.PERFORMANCE_UPLOAD_LIMIT.' uploaded files are allowed per trip. Remove an unused file before adding another.');
   if(!$file)throw new RuntimeException('Upload a supporting PDF, JPG or PNG.');
   $kind=(string)($input['kind']??'');if(!in_array($kind,['POD','Supporting Document'],true))throw new RuntimeException('Select an evidence type.');
   $criteria=array_values(array_intersect(array_keys(PERFORMANCE_CRITERIA),(array)($input['criteria']??[])));
@@ -191,9 +211,12 @@ function performance_scores(PDO $pdo,array $trip,array $input,array $weights,str
  $evidence=[];foreach(performance_evidence($pdo,$trip['id']) as $e)$evidence[(string)$e['id']]=$e;
  $scores=[];$total=0;$complete=true;$timing=performance_timing($trip);$applicableWeight=array_sum($weights);$excluded=[];
  foreach(PERFORMANCE_CRITERIA as $key=>$label){
-  $row=(array)($input[$key]??[]);$raw=trim((string)($row['score']??''));
+  $row=(array)($input[$key]??[]);
+  if(array_key_exists('answer',$row))$row=performance_question_input($trip,$key,$row,$cause);
+  $raw=trim((string)($row['score']??''));
   if($raw===''){
    $scores[$key]=['score'=>null,'evidence_ids'=>[],'notes'=>trim((string)($row['notes']??''))];
+   if(array_key_exists('answer',$row))$scores[$key]+=['answer'=>$row['answer'],'questionnaire_version'=>1];
    if($key==='fuel'&&performance_fuel_excludable($pdo,$trip)){
     $scores[$key]['status']='excluded';$scores[$key]['reason']='No recorded fuel consumption';$applicableWeight-=$weights[$key];$excluded[]=$key;
    }elseif($weights[$key]>0)$complete=false;
@@ -226,6 +249,10 @@ function performance_scores(PDO $pdo,array $trip,array $input,array $weights,str
   if($key==='completion'&&(!in_array('Delivery Verification',$kinds,true)||!in_array('POD',$kinds,true)))throw new RuntimeException('Delivery Completion needs verified delivery records and verified POD.');
   if($key==='fuel'&&(!in_array('Fuel',$kinds,true)||!(float)$trip['distance_km']||(!$consumption&&!in_array('Supporting Document',$kinds,true))))throw new RuntimeException('Fuel Efficiency needs actual consumption evidence and recorded distance. Fuel purchases alone are insufficient.');
   $scores[$key]=['score'=>round((float)$raw,2),'evidence_ids'=>$ids,'notes'=>$notes];$total+=(float)$raw*$weights[$key]/100;
+  if(array_key_exists('answer',$row)){
+   $scores[$key]+=['answer'=>$row['answer'],'answer_label'=>PERFORMANCE_QUESTIONS[$key]['options'][$row['answer']],'questionnaire_version'=>1];
+   if($key==='fuel')$scores[$key]+=['target_liters'=>$row['target_liters'],'actual_liters'=>$row['actual_liters']];
+  }
   if($key==='on_time'&&$outcome!=='')$scores[$key]['delivery_outcome']=$outcome;
  }
  if($excluded)$timing['scoring_basis']=['excluded_criteria'=>$excluded,'applicable_weight'=>$applicableWeight,'description'=>'Fuel Efficiency excluded: no recorded fuel consumption. Remaining criteria normalized to 100; original configured weights preserved.'];
@@ -244,7 +271,26 @@ function performance_evaluate(PDO $pdo,string $tripId,array $input,array $actor)
  $weights=$old?json_decode($old['weights'],true):performance_config($pdo);$cause=(string)($input['delay_cause']??'Unknown');if(!in_array($cause,['Unknown','External','Driver','None'],true))throw new RuntimeException('Select a valid delay cause.');
  $delayNotes=trim((string)($input['delay_notes']??''));if(mb_strlen($delayNotes)>2000)throw new RuntimeException('Delay notes are too long.');
  if((performance_timing($trip)['variance_minutes']??0)>0&&$cause!=='Unknown')$delayNotes=performance_note($delayNotes,'Delay explanation');
- $result=performance_scores($pdo,$trip,(array)($input['scores']??[]),$weights,$cause);
+ $scoreInput=(array)($input['scores']??[]);
+ if(isset($input['questionnaire_version'])){
+  if((string)$input['questionnaire_version']!=='1')throw new RuntimeException('Unsupported questionnaire version. Refresh the evaluation.');
+  $oldScores=$old?json_decode($old['scores'],true):[];
+  foreach(PERFORMANCE_CRITERIA as $key=>$label){
+   $scoreInput[$key]=(array)($scoreInput[$key]??[]);
+   if(($scoreInput[$key]['answer']??'')==='legacy'){
+    if(!isset($oldScores[$key]['score'])||isset($oldScores[$key]['answer']))throw new RuntimeException('No historical rating is available to retain.');
+    unset($scoreInput[$key]['answer']);$scoreInput[$key]['score']=$oldScores[$key]['score'];
+    if(isset($oldScores[$key]['delivery_outcome']))$scoreInput[$key]['delivery_outcome']=$oldScores[$key]['delivery_outcome'];
+   }else{
+    $scoreInput[$key]['answer']??='not_evaluated';
+    unset($scoreInput[$key]['score']);
+   }
+  }
+ }
+ $result=performance_scores($pdo,$trip,$scoreInput,$weights,$cause);
+ $remarks=trim((string)($input['remarks']??($old?json_decode($old['timing_snapshot'],true)['remarks']??'':'')));
+ if(mb_strlen($remarks)>2000)throw new RuntimeException('Dispatcher remarks must be no longer than 2,000 characters.');
+ $result['timing']['remarks']=$remarks;
  if($action==='finalize'&&$result['overall']===null)throw new RuntimeException('Cannot finalize: evidence or scores are missing. Keep incomplete criteria Not Evaluated.');
  $changeReason=$reviewer?performance_note($input['change_reason']??'','Review / adjustment reason'):null;
  $status=$action==='finalize'?'Finalized':'Submitted';

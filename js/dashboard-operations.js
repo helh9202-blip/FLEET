@@ -24,7 +24,7 @@
     const fields = {
       'Trip': event.trip_id || 'Not assigned', 'Reservation': event.reservation_id,
       'Cargo reference': event.external_request_id || event.reservation_id,
-      'Type': event.request_kind, 'Cargo': event.cargo_type || '—',
+      'Type': event.request_kind, 'Cargo category': event.cargo_category || 'Not recorded', 'Specific cargo': event.cargo_type || '—',
       'Route': `${event.origin} → ${event.destination}`, 'Pickup': event.departure,
       'Delivery due': event.return_date ? `${event.return_date} ${event.return_time || ''}` : 'Not recorded',
       'Vehicle': event.plate_number || 'Not assigned', 'Driver': event.driver_name || 'Not assigned', 'Status': event.status

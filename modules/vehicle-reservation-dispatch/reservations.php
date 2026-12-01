@@ -114,7 +114,7 @@ require ROOT_PATH . '/includes/header.php';
               'clientName' => $r['client_name'],
               'contactPhone' => $r['contact_phone'],
               'passengerCount' => (int)$r['passenger_count'],
-              'requestKind' => $r['request_kind'], 'cargoType'=>$r['cargo_type'], 'cargoWeightKg'=>$r['cargo_weight_kg'], 'cargoVolumeM3'=>$r['cargo_volume_m3'], 'cargoQuantity'=>$r['cargo_quantity'], 'specialHandling'=>$r['special_handling'],
+              'requestKind' => $r['request_kind'], 'cargoType'=>$r['cargo_type'],'cargoCategory'=>$r['cargo_category'],'cargoUnit'=>$r['cargo_unit'], 'cargoWeightKg'=>$r['cargo_weight_kg'], 'cargoVolumeM3'=>$r['cargo_volume_m3'], 'cargoQuantity'=>$r['cargo_quantity'], 'specialHandling'=>$r['special_handling'],
               'requiredVehicleType' => $r['vehicle_requested'],
               'requiredCapacity' => $r['required_capacity'] === null ? null : (int)$r['required_capacity'],
               'scheduledPassengerDemand' => (int)$r['scheduled_passenger_demand'],
@@ -143,7 +143,7 @@ require ROOT_PATH . '/includes/header.php';
               <div class="reservation-cell-line" title="Scheduled pickup">Pickup: <?= e(reservation_schedule_label($r['departure_date'],$r['departure_time'])) ?></div>
               <?php if($r['request_kind']==='Cargo'): ?><div class="text-muted-custom small reservation-cell-line" title="Estimated delivery">Delivery: <?= e(reservation_schedule_label($r['return_date'],$r['return_time'])) ?></div><?php endif; ?>
             </td>
-            <td><?php if($r['request_kind']==='Cargo'): ?><div class="reservation-cell-text" title="<?= e($r['cargo_type'].' · '.(int)$r['cargo_quantity'].' units') ?>"><?= e($r['cargo_type']) ?> · <?= (int)$r['cargo_quantity'] ?> units</div><span class="small text-muted-custom reservation-measurements"><?= reservation_measurement($r['cargo_weight_kg']) ?> kg · <?= reservation_measurement($r['cargo_volume_m3']) ?> m³</span><?php else: ?><span class="badge bg-light text-dark border"><?= (int)$r['passenger_count'] ?> pax</span><?php endif; ?></td>
+            <td><?php if($r['request_kind']==='Cargo'): ?><div class="reservation-cell-text" title="<?= e($r['cargo_type'].' · '.e(cargo_quantity_display($r))) ?>"><?= e(cargo_display_name($r)) ?> · <?= e(cargo_quantity_display($r)) ?></div><span class="small text-muted-custom reservation-measurements"><?= reservation_measurement($r['cargo_weight_kg']) ?> kg · <?= reservation_measurement($r['cargo_volume_m3']) ?> m³</span><?php else: ?><span class="badge bg-light text-dark border"><?= (int)$r['passenger_count'] ?> pax</span><?php endif; ?></td>
             <td><span class="status-badge <?= status_badge_class($r['status']) ?>"><?= e($r['status']) ?></span><?php if ($r['rejection_reason']): ?><div class="small text-danger reservation-cell-line" title="<?= e($r['rejection_reason']) ?>">Reason: <?= e($r['rejection_reason']) ?></div><?php endif; ?><?php if ($r['cancellation_reason']): ?><div class="small text-muted-custom reservation-cell-line" title="<?= e($r['cancellation_reason']) ?>">Reason: <?= e($r['cancellation_reason']) ?></div><?php endif; ?></td>
             <td>
               <div class="reservation-cell-line" title="<?= e(($r['assigned_vehicle_id']??'Pending').' '.($r['plate_number']??'')) ?>"><?= $r['assigned_vehicle_id'] ? e($r['assigned_vehicle_id']) . ' (' . e($r['plate_number']) . ')' : '<span class="text-muted-custom">Pending</span>' ?></div>
@@ -309,9 +309,9 @@ function renderReservationDetails(data) {
     ['Contact person',reservation.contact_person],['Contact number',reservation.contact_phone],
     ['Pickup location',reservation.origin],['Delivery destination',reservation.destination],
     ['Requested schedule',reservation.departure_date+' '+reservation.departure_time],
-    ['Request type',reservation.request_purpose],['Cargo type',reservation.cargo_type],
+    ['Request type',reservation.request_purpose],['Cargo category',reservation.cargo_category||'Not recorded'],['Specific cargo',reservation.cargo_type],
     ['Cargo weight',reservation.cargo_weight_kg+' kg'],['Cargo volume',reservation.cargo_volume_m3+' m³'],
-    ['Quantity',String(reservation.cargo_quantity)],['Special handling',reservation.special_handling||'None'],
+    ['Quantity',String(reservation.cargo_quantity)+' '+(reservation.cargo_unit||'units').toLowerCase()],['Special handling',reservation.special_handling||'None'],
     ['Request source',reservation.source_system+' · '+reservation.integration_mode+' (submitted locally; no live integration)'],
     ['Special requests',reservation.notes||'None']
   ];
@@ -482,7 +482,7 @@ function openReservationReject(reservationId) {
       return [
           'id' => $r['id'], 'clientName' => $r['client_name'], 'contactPhone' => $r['contact_phone'],
           'passengerCount' => (int)$r['passenger_count'], 'requiredVehicleType' => $r['vehicle_requested'],
-          'requestKind'=>$r['request_kind'],'cargoType'=>$r['cargo_type'],'cargoWeightKg'=>$r['cargo_weight_kg'],'cargoVolumeM3'=>$r['cargo_volume_m3'],'cargoQuantity'=>$r['cargo_quantity'],'specialHandling'=>$r['special_handling'],
+          'requestKind'=>$r['request_kind'],'cargoType'=>$r['cargo_type'],'cargoCategory'=>$r['cargo_category'],'cargoUnit'=>$r['cargo_unit'],'cargoWeightKg'=>$r['cargo_weight_kg'],'cargoVolumeM3'=>$r['cargo_volume_m3'],'cargoQuantity'=>$r['cargo_quantity'],'specialHandling'=>$r['special_handling'],
           'requiredCapacity' => $r['required_capacity'] === null ? null : (int)$r['required_capacity'], 'origin' => $r['origin'], 'destination' => $r['destination'],
           'scheduledPassengerDemand' => (int)$r['scheduled_passenger_demand'],
           'departureScheduleInstanceId' => $r['departure_schedule_instance_id'], 'departureDate' => $r['departure_date'], 'departureTime' => $r['departure_time'],

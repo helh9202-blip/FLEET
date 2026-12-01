@@ -19,6 +19,11 @@ if(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH)==='/page'){
  require ROOT_PATH.'/modules/fuel-management/'.$page;exit;
 }
 $publicBefore=$pdo->query('SELECT COUNT(*) FROM public.fuel_transactions')->fetchColumn();
+if(in_array(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),['/in-transit','/in-transit-no-authorization'],true)){
+ $pdo->exec("UPDATE trips SET status='In Transit',actual_departure=CURRENT_TIMESTAMP-interval '1 hour' WHERE id='T-OPS'");
+ $pdo->prepare("UPDATE reservations SET status='In Transit' WHERE id=?")->execute([$id]);
+ if(str_ends_with(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),'no-authorization'))$_POST['authorization_id']=0;
+}
 if(in_array(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),['/review','/receipt','/review-page','/actions/fuel-receipt.php'],true)){
  $name=bin2hex(random_bytes(24)).'.png';$path=ROOT_PATH.'/storage/private/fuel-receipts/'.$name;
  file_put_contents($path,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='));

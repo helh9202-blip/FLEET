@@ -42,6 +42,7 @@ try {
     photo_check(vehicle_photo_present('TEST',[])['source']==='placeholder','Placeholder source labelled cleanly');
     copy($temp,$actualPath);
     photo_check(vehicle_photo_present('TEST',['actual_filename'=>$actualName])['source']==='actual','Uploaded image is preferred');
+    photo_check(vehicle_photo_present('TEST',['actual_filename'=>$actualName,'is_representative'=>true])['label']==='Representative vehicle image','Generated reference is not described as an actual unit photo');
     unlink($actualPath);
     photo_check(vehicle_photo_present('TEST',['actual_filename'=>$actualName])['source']==='placeholder','Missing upload falls back to the placeholder');
     photo_check(vehicle_photo_actual_path('../vehicle-documents/private.png')===null,'Actual traversal rejected');

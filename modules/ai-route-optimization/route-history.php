@@ -18,6 +18,13 @@ if (($current_user['role_code'] ?? '') === 'driver') {
     $history = $pdo->query('SELECT * FROM route_history ORDER BY generated_date DESC')->fetchAll();
 }
 
+$perPage = 10;
+$totalRecords = count($history);
+$totalPages = max(1, (int)ceil($totalRecords / $perPage));
+$currentPage = max(1, min($totalPages, (int)($_GET['page'] ?? 1)));
+$offset = ($currentPage - 1) * $perPage;
+$pagedHistory = array_slice($history, $offset, $perPage);
+
 $active_page = 'route-history';
 $body_class = trim(($body_class ?? '') . ' ai-route-optimization-module route-history-page');
 $page_title  = 'AI Route Generation History & Logs';
@@ -49,9 +56,9 @@ require ROOT_PATH . '/includes/header.php';
         </tr>
       </thead>
       <tbody>
-        <?php if (empty($history)): ?>
+        <?php if (empty($pagedHistory)): ?>
           <tr><td colspan="9" class="text-center text-muted-custom py-4">No route generation logs recorded yet.</td></tr>
-        <?php else: foreach ($history as $h):
+        <?php else: foreach ($pagedHistory as $h):
           $savedRoute = json_decode((string)($h['route_data_json'] ?? ''), true);
           $isDepotRoute = is_array($savedRoute) && ($savedRoute['phase'] ?? '') === 'return';
         ?>
@@ -75,6 +82,22 @@ require ROOT_PATH . '/includes/header.php';
       </tbody>
     </table>
   </div>
+  <?php if ($totalRecords > 0): ?>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 border-top">
+    <span class="small text-muted-custom">Showing <?= $offset + 1 ?>–<?= min($offset + $perPage, $totalRecords) ?> of <?= $totalRecords ?> records</span>
+    <?php if ($totalPages > 1): ?>
+    <nav aria-label="Route History pages">
+      <ul class="pagination pagination-sm mb-0">
+        <li class="page-item <?= $currentPage <= 1 ? 'disabled' : '' ?>"><a class="page-link" href="?page=<?= max(1, $currentPage - 1) ?>" aria-label="Previous page">&lsaquo;</a></li>
+        <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+        <li class="page-item <?= $p === $currentPage ? 'active' : '' ?>"><a class="page-link" href="?page=<?= $p ?>"<?= $p === $currentPage ? ' aria-current="page"' : '' ?>><?= $p ?></a></li>
+        <?php endfor; ?>
+        <li class="page-item <?= $currentPage >= $totalPages ? 'disabled' : '' ?>"><a class="page-link" href="?page=<?= min($totalPages, $currentPage + 1) ?>" aria-label="Next page">&rsaquo;</a></li>
+      </ul>
+    </nav>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
 </div>
 
 <script src="<?= BASE_URL ?>/js/ai-route-optimization.js?v=<?= (int)filemtime(ROOT_PATH . '/js/ai-route-optimization.js') ?>"></script>

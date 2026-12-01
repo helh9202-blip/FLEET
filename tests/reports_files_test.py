@@ -47,7 +47,7 @@ for manifest_file in folder.glob('*.json'):
                     if col['type'] == 'id': check(cell.data_type == 's' and cell.font.bold, name + ' ID typed and emphasized')
         for field, total in (s['totals'] or {}).items():
             colindex = list(s['columns']).index(field) + 1
-            check(math.isclose(sheet.cell(7 + s['count'], colindex).value, total), name + ' grand total')
+            check(math.isclose(sheet.cell(7 + s['count'] + (not s['count']), colindex).value, total), name + ' grand total')
     with (folder / (name + '.csv')).open(encoding='utf-8-sig', newline='') as f:
         data = list(csv.reader(f))
     s = m['sections']['records']
@@ -71,6 +71,7 @@ for manifest_file in folder.glob('*.json'):
     check(m['title'] in text, name + ' PDF title')
     for value in ids: check(str(value) in text, name + ' PDF ID')
     for i, page in enumerate(pdf.pages):
+        check(abs(page.width - 595.28) < 1 and abs(page.height - 841.89) < 1, name + ' A4 portrait')
         check(f'Page {i+1} of {len(pdf.pages)}' in page.extract_text(), name + ' page numbering')
         for block in page.extract_words():
             check(block['x0'] >= 20 and block['x1'] <= page.width-20 and block['top'] >= 10 and block['bottom'] <= page.height-15, name + ' PDF bounds')
@@ -82,7 +83,7 @@ check(len(pdf.pages) > 4, 'Fixture genuinely spans multiple table pages')
 for i, page in enumerate(pdf.pages):
     text = page.extract_text()
     check(f'Page {i+1} of {len(pdf.pages)}' in text, 'Multipage numbering')
-    if i: check('Trip ID' in text, 'Repeated table header')
+    if i and 'TRIP-' in text: check('Trip ID' in text, 'Repeated table header on pages with trip records')
 text = '\n'.join(page.extract_text() for page in pdf.pages)
 for i in range(1, 36): check('TRIP-' + str(i).zfill(5) in text, 'Multipage ID retained')
 print(f'{checks} actual workbook, PDF and CSV validation checks passed.')

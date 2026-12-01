@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/maintenance_costs.php';
 /** Cost Overview only. Read-only financial sources, integer-cent amounts. */
 function overview_test_rows(): array {
  $rows=json_decode(file_get_contents(__DIR__.'/../database/preview/cost-overview.json'),true,512,JSON_THROW_ON_ERROR);
@@ -8,7 +9,7 @@ function overview_live_rows(PDO $pdo,?string $from=null,?string $to=null): array
  $sql="SELECT t.id,COALESCE(t.actual_arrival,t.scheduled_departure)::date date,t.status,t.origin,t.destination,
  v.plate_number||' '||v.brand||' '||v.model vehicle,f.cost fuel,NULL::numeric maintenance,t.toll_fee toll,NULL::numeric other,
  (f.cost IS NOT NULL OR t.toll_fee IS NOT NULL) cost_recorded,
- (t.status='Completed' AND f.cost IS NOT NULL AND t.toll_fee IS NOT NULL AND NOT EXISTS(SELECT 1 FROM maintenance_orders mo WHERE mo.source_trip_id=t.id AND mo.status='Completed') AND NOT EXISTS(SELECT 1 FROM fuel_transactions pending WHERE pending.trip_id=t.id AND pending.vehicle_id=t.vehicle_id AND pending.verification_status NOT IN ('Verified','Rejected') AND pending.transaction_date<=CURRENT_TIMESTAMP)) expense_complete,
+ (t.status='Completed' AND f.cost IS NOT NULL AND t.toll_fee IS NOT NULL AND NOT EXISTS(SELECT 1 FROM maintenance_orders mo WHERE mo.source_trip_id=t.id AND mo.status<>'Completed') AND NOT EXISTS(SELECT 1 FROM fuel_transactions pending WHERE pending.trip_id=t.id AND pending.vehicle_id=t.vehicle_id AND pending.verification_status NOT IN ('Verified','Rejected') AND pending.transaction_date<=CURRENT_TIMESTAMP)) expense_complete,
  e.estimated_total_cost estimate,b.approved_amount funding,b.status funding_status,
  CASE WHEN t.final_odometer>NULLIF(to_jsonb(t)->>'departure_odometer','')::numeric THEN t.final_odometer-NULLIF(to_jsonb(t)->>'departure_odometer','')::numeric END distance
  FROM trips t JOIN vehicles v ON v.id=t.vehicle_id
@@ -20,7 +21,7 @@ function overview_live_rows(PDO $pdo,?string $from=null,?string $to=null): array
  AND COALESCE(t.actual_arrival,t.scheduled_departure)<=CURRENT_TIMESTAMP
  AND COALESCE(t.actual_arrival,t.scheduled_departure)::date>=?::date AND COALESCE(t.actual_arrival,t.scheduled_departure)::date<=?::date";
  $stmt=$pdo->prepare($sql);$stmt->execute([$from??'2000-01-01',$to??date('Y-m-d')]);$rows=$stmt->fetchAll();
- foreach($rows as &$r){foreach(['fuel','maintenance','toll','other','estimate','funding'] as $key)$r[$key]=$r[$key]===null?null:(int)round((float)$r[$key]*100);foreach(['cost_recorded','expense_complete'] as $key)$r[$key]=in_array($r[$key],[true,1,'1','t'],true);$r['distance']=$r['distance']===null?null:(float)$r['distance'];}unset($r);return $rows;
+ foreach($rows as &$r){foreach(['fuel','maintenance','toll','other','estimate','funding'] as $key)$r[$key]=$r[$key]===null?null:(int)round((float)$r[$key]*100);foreach(['cost_recorded','expense_complete'] as $key)$r[$key]=in_array($r[$key],[true,1,'1','t'],true);$r['distance']=$r['distance']===null?null:(float)$r['distance'];}unset($r);return array_merge($rows,maintenance_cost_events($pdo,$from??'2000-01-01',$to));
 }
 function overview_period(array $rows,string $from,string $to,?string $today=null): array {
  $to=min($to,$today??date('Y-m-d'));
@@ -56,7 +57,7 @@ function overview_insights(array $now,array $previous): array {
  $cards=[];
  foreach(['fuel'=>['Fuel Cost Analysis','⛽','Review fuel use per delivery and consolidate compatible cargo routes.','Maintain efficient routing and monitor verified fuel costs per delivery.'], 'maintenance'=>['Maintenance Cost Analysis','⚒','Review verified service invoices and recurring maintenance needs.','Continue preventive maintenance and verify actual service invoices.'], 'toll'=>['Toll Cost Analysis','▰','Compare toll routes against delivery times and recorded fuel savings.','Maintain economical routes while meeting delivery schedules.']] as $key=>[$title,$icon,$higher,$lower]){
   $change=overview_change($now[$key],$previous[$key]);$current=$now[$key];$prior=$previous[$key];$enough=$current!==null&&$prior!==null&&$change!==null;
-  $detail=$current===null?'No verified expense records are available.':sprintf('Verified costs: ₱%s. %s',number_format($current/100,2),$prior===null?'No comparable historical expense records.':'Comparison period: ₱'.number_format($prior/100,2).'.');
+  $detail=$current===null?'No recorded expense records are available.':sprintf('Recorded costs: ₱%s. %s',number_format($current/100,2),$prior===null?'No comparable historical expense records.':'Comparison period: ₱'.number_format($prior/100,2).'.');
   $cards[]=['title'=>$title,'icon'=>$icon,'change'=>$change,'bad'=>$change!==null&&$change>=5,'detail'=>$detail,'recommendation'=>!$enough?'Insufficient Historical Data. Record comparable verified expenses before drawing a conclusion.':($change>=5?$higher:$lower)];
  }
  $change=overview_change($now['average'],$previous['average']);

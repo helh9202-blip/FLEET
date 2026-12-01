@@ -2,8 +2,12 @@
 /** Cargo requests share existing reservation ownership, review, trip and funding relationships. */
 function logistics_request_validate(array $input): array {
  $out=[];
+ foreach(['cargo_category'=>cargo_categories(),'cargo_unit'=>cargo_units()] as $key=>$choices){
+  if(!in_array($input[$key]??null,$choices,true))throw new RuntimeException('Choose a valid '.str_replace('_',' ',$key).'.');
+  $out[$key]=$input[$key];
+ }
  foreach(['cargo_type'=>120,'origin'=>200,'destination'=>200,'contact_person'=>120,'contact_phone'=>40] as $key=>$max){
-  $value=trim((string)($input[$key]??''));if($value===''||mb_strlen($value)>$max)throw new RuntimeException('Enter a valid '.str_replace('_',' ',$key).' (up to '.$max.' characters).');$out[$key]=$value;
+  $value=is_string($input[$key]??null)?trim($input[$key]):'';if($value===''||mb_strlen($value)>$max)throw new RuntimeException('Enter a valid '.($key==='cargo_type'?'specific cargo description':str_replace('_',' ',$key)).' (up to '.$max.' characters).');$out[$key]=$value;
  }
  if(strcasecmp($out['origin'],$out['destination'])===0)throw new RuntimeException('Pickup and delivery locations must be different.');
  foreach(['cargo_weight_kg','cargo_volume_m3'] as $key){$value=trim((string)($input[$key]??''));if(!preg_match('/^\d{1,9}(?:\.\d{1,3})?$/D',$value)||(float)$value<=0)throw new RuntimeException('Enter a positive '.str_replace('_',' ',$key).' with up to three decimal places.');$out[$key]=$value;}
@@ -31,7 +35,7 @@ function logistics_create_mock_request(PDO $pdo,array $input,array $actor): stri
  $data=logistics_request_validate($input);
  $pdo->exec("SELECT pg_advisory_xact_lock(hashtext('logistics-reservation-id'))");
  $id=next_sequential_id($pdo,'reservations','id','RES-'.date('Y').'-');
- $pdo->prepare("INSERT INTO reservations(id,client_name,customer_id,contact_person,contact_phone,passenger_count,origin,destination,departure_date,departure_time,status,trip_type,request_kind,request_purpose,cargo_type,cargo_weight_kg,cargo_volume_m3,cargo_quantity,special_handling,notes,source_system,integration_mode) VALUES (?,?,?,?,?,0,?,?,?,?,'Pending Approval','Cargo Delivery','Cargo',?,?,?,?,?,?,?,'Logistics 1','Mock')")->execute([$id,$actor['name'],$actor['id'],$data['contact_person'],$data['contact_phone'],$data['origin'],$data['destination'],$data['departure_date'],$data['departure_time'],$data['request_purpose'],$data['cargo_type'],$data['cargo_weight_kg'],$data['cargo_volume_m3'],$data['cargo_quantity'],$data['special_handling'],$data['notes']]);
+ $pdo->prepare("INSERT INTO reservations(id,client_name,customer_id,contact_person,contact_phone,passenger_count,origin,destination,departure_date,departure_time,status,trip_type,request_kind,request_purpose,cargo_type,cargo_weight_kg,cargo_volume_m3,cargo_quantity,special_handling,notes,source_system,integration_mode,cargo_category,cargo_unit) VALUES (?,?,?,?,?,0,?,?,?,?,'Pending Approval','Cargo Delivery','Cargo',?,?,?,?,?,?,?,'Logistics 1','Mock',?,?)")->execute([$id,$actor['name'],$actor['id'],$data['contact_person'],$data['contact_phone'],$data['origin'],$data['destination'],$data['departure_date'],$data['departure_time'],$data['request_purpose'],$data['cargo_type'],$data['cargo_weight_kg'],$data['cargo_volume_m3'],$data['cargo_quantity'],$data['special_handling'],$data['notes'],$data['cargo_category'],$data['cargo_unit']]);
  $pdo->prepare("INSERT INTO reservation_events(reservation_id,actor_id,status,reason) VALUES (?,?,'Pending Approval','Logistics 1 mock request submitted locally in TourSphere; no live integration.')")->execute([$id,$actor['id']]);
  return $id;
 }

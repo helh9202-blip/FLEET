@@ -56,3 +56,5 @@ __pycache__/
 /defense_import_ready/
 /defense_import_under_1mb/
 /defense_population_validation.json
+
+/deployment-data/

@@ -127,7 +127,7 @@ require ROOT_PATH . '/includes/header.php';
                     </div>
                     <div class="schedule-one-line text-primary fw-semibold" title="<?= e(dispatch_board_stage($r,$trip,$ready)) ?>"><?= e(dispatch_board_stage($r,$trip,$ready)) ?></div>
                     <div class="schedule-cargo-summary text-muted-custom">
-                      <div class="schedule-cargo-line"><span class="schedule-one-line" title="<?= e($r['cargo_type']) ?>"><?= e($r['cargo_type']) ?></span><span>· <?= (int)$r['cargo_quantity'] ?> units</span></div>
+                      <div class="schedule-cargo-line"><span class="schedule-one-line" title="<?= e(cargo_display_name($r)) ?>"><?= e(cargo_display_name($r)) ?></span><span>· <?= e(cargo_quantity_display($r)) ?></span></div>
                       <div class="schedule-one-line"><?= schedule_measurement($r['cargo_weight_kg']) ?> kg · <?= schedule_measurement($r['cargo_volume_m3']) ?> m³</div>
                     </div>
                     <?php else: ?>

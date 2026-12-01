@@ -14,6 +14,7 @@ function performance_display_facts($stored): array {
  if(isset($data['scores'])&&is_array($data['scores']))foreach($data['scores'] as $key=>$score){
   $label=PERFORMANCE_CRITERIA[$key]??null;if(!$label||!is_array($score))continue;
   $facts[$label]=isset($score['score'])?$score['score'].' / 100':(($score['status']??'')==='excluded'?'Excluded — no recorded fuel consumption':'Not evaluated');
+  if(!empty($score['answer_label']))$facts[$label.' answer']=$score['answer_label'];
   if(!empty($score['notes']))$facts[$label.' explanation']=$score['notes'];
   if(in_array($score['delivery_outcome']??null,['on_time','late'],true))$facts['Warehouse assessment']=$score['delivery_outcome']==='on_time'?'On time':'Late';
  }

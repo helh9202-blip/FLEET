@@ -14,8 +14,23 @@ try{
  $ready=false;for($i=0;$i<80;$i++){$c=curl_init($base.'/health');curl_setopt_array($c,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT_MS=>100,CURLOPT_HTTPHEADER=>['X-Test-Token: '.$token]]);$ok=curl_exec($c);curl_close($c);if($ok==='ok'){$ready=true;break;}usleep(50000);}http_check($ready,'Test server ready');
  $r=performance_http_upload($png,'pod.png');http_check($r['count']===1&&$r['files'][0]['hash_valid'],'Real multipart upload saved with matching hash');http_check($r['files'][0]['mime']==='image/png'&&!$r['files'][0]['verified'],'Upload remains unverified');http_check($r['audit_count']===1&&$r['public_unchanged'],'Upload audited without changing operational records');
  http_check(str_contains($r['location'],'trip=T-HTTP'),'Evidence work stays open on the same trip');
- $r=performance_http_upload($png,'pod.png','driver');http_check($r['count']===1&&!$r['files'][0]['verified'],'Assigned driver can provide unverified POD');
+ $r=performance_http_upload($png,'pod.png','driver');http_check($r['count']===0&&$r['audit_count']===0&&$r['public_unchanged'],'Driver analytics cannot upload evidence through the action endpoint');
  foreach([[$png,'pod.php','dispatcher','http-test-token'],[$fake,'fake.png','dispatcher','http-test-token'],[$png,'pod.png','fleet_manager','http-test-token'],[$png,'pod.png','dispatcher','invalid'],[$png,'pod.png','staff','http-test-token']] as $args){$r=performance_http_upload(...$args);http_check($r['count']===0&&$r['public_unchanged'],'Unsafe, unauthorized or invalid-CSRF upload rejected');}
+ // Real multipart batches: different files carry independent descriptions and criteria.
+ foreach(['valid','invalid-second','too-many','missing-metadata'] as $case){
+  $post=['operation'=>'add_evidence','csrf'=>'http-test-token','trip_id'=>'T-HTTP','source'=>'upload'];$count=$case==='too-many'?6:2;
+  for($i=0;$i<$count;$i++){
+   $post['evidence_files['.$i.']']=new CURLFile($case==='invalid-second'&&$i===1?$fake:$png,'image/png','sample-'.$i.'.png');
+   if($case==='missing-metadata'&&$i===1)continue;
+   $post['uploads['.$i.'][description]']='Synthetic HTTP batch fixture '.$i;
+   $post['uploads['.$i.'][kind]']='Supporting Document';
+   $post['uploads['.$i.'][criteria][0]']=$i===0?'on_time':'safety';
+  }
+  $c=curl_init($base.'/upload');curl_setopt_array($c,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_TIMEOUT=>20,CURLOPT_HTTPHEADER=>['X-Test-Token: '.$token,'X-Test-Role: dispatcher'],CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$post]);$body=curl_exec($c);curl_close($c);$r=json_decode($body,true);
+  http_check(is_array($r)&&$r['count']===($case==='valid'?2:0),'Batch '.$case.' accepts all or rejects all');
+  http_check($r['storage_clean']&&$r['public_unchanged'],'Batch '.$case.' leaves no orphan files or operational records');
+  if($case==='valid')http_check($r['criteria']===[['on_time'],['safety']]&&!$r['files'][0]['verified']&&!$r['files'][1]['verified'],'Files retain separate criteria and remain unverified');
+ }
  foreach([false,true] as $invalid){
   $post=['operation'=>'submit','trip_id'=>'T-HTTP','csrf'=>'http-test-token'];if($invalid)$post['scores[on_time][score]']=80;
   $c=curl_init($base.'/submit');curl_setopt_array($c,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_HTTPHEADER=>['X-Test-Token: '.$token,'X-Test-Role: dispatcher'],CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query($post)]);$body=curl_exec($c);curl_close($c);$result=json_decode($body,true);

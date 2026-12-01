@@ -13,88 +13,168 @@
     if (add) add.open = true;
     section.scrollIntoView({block: 'start', behavior: 'smooth'});
   });
+  // Build a separate description and criteria selector for every selected file.
+  const uploadForm = modal.querySelector('.performance-upload-form');
+  if (uploadForm) {
+    const input = uploadForm.querySelector('input[type="file"]');
+    const filesPanel = uploadForm.querySelector('.performance-selected-files');
+    const message = uploadForm.querySelector('.performance-upload-message');
+    const submit = uploadForm.querySelector('[data-upload-submit]');
+    const urls = [];
+    const renderFiles = () => {
+      urls.splice(0).forEach(url => URL.revokeObjectURL(url));
+      filesPanel.replaceChildren(); message.textContent = ''; submit.hidden = true;
+      const files = Array.from(input.files || []), limit = Number(uploadForm.dataset.uploadLimit);
+      if (files.length > limit) { message.textContent = `Only ${limit} upload slot(s) remain. Choose fewer files.`; return; }
+      if (files.some(file => !file.size || file.size > 5 * 1024 * 1024 || !/\.(pdf|jpe?g|png)$/i.test(file.name))) {
+        message.textContent = 'Choose PDF, JPG or PNG files no larger than 5 MB each.'; return;
+      }
+      files.forEach((file, index) => {
+        const card = modal.querySelector('#performance-upload-template').content.cloneNode(true);
+        card.querySelector('[data-file-name]').textContent = file.name;
+        card.querySelector('[data-file-size]').textContent = `${(file.size / 1024).toFixed(1)} KB`;
+        card.querySelectorAll('[data-field]').forEach(el => {
+          const field = el.dataset.field;
+          el.name = `uploads[${index}][${field}]${field === 'criteria' ? '[]' : ''}`;
+        });
+        if (file.type.startsWith('image/')) {
+          const img = document.createElement('img'); const url = URL.createObjectURL(file); urls.push(url);
+          img.src = url; img.alt = `Preview of ${file.name}`;
+          card.querySelector('.performance-file-icon').replaceChildren(img);
+        }
+        filesPanel.appendChild(card);
+      });
+      submit.hidden = !files.length;
+    };
+    input.addEventListener('change', renderFiles);
+    const dropzone = uploadForm.querySelector('.performance-upload-dropzone');
+    dropzone.addEventListener('dragover', event => { event.preventDefault(); });
+    dropzone.addEventListener('drop', event => {
+      event.preventDefault(); if (input.disabled) return;
+      input.files = event.dataTransfer.files; renderFiles();
+    });
+    uploadForm.addEventListener('submit', event => {
+      if (!input.files?.length || submit.hidden) { event.preventDefault(); message.textContent ||= 'Choose supporting files first.'; return; }
+      for (const card of filesPanel.querySelectorAll('.performance-upload-card')) {
+        if (!card.querySelector('[data-field="criteria"]:checked')) {
+          event.preventDefault(); message.textContent = 'Select at least one supported question for each file.';
+          card.querySelector('[data-field="criteria"]')?.focus(); break;
+        }
+      }
+    });
+  }
   const form = modal.querySelector('#performance-evaluation-form');
   if (form) {
     const summary = document.createElement('div');
     summary.className = 'performance-validation-summary alert alert-warning';
-    summary.setAttribute('role', 'alert'); summary.hidden = true;
-    form.prepend(summary);
-    const draftKey = `trip-evaluation:${modal.dataset.evaluationActor}:${modal.dataset.tripId}:${form.elements.revision.value}`;
-    const draftFields = () => Array.from(form.elements).filter(el => /^(scores\[|delay_cause$|delay_notes$|change_reason$)/.test(el.name));
-    // Keep entered assessment values across evidence review and rejected submissions.
+    summary.setAttribute('role', 'alert'); summary.hidden = true; form.prepend(summary);
+    const draftKey = `trip-questionnaire:v1:${modal.dataset.evaluationActor}:${modal.dataset.tripId}:${form.elements.revision.value}`;
+    const fields = () => Array.from(form.elements).filter(el => /^(scores\[|delay_cause$|delay_notes$|change_reason$|remarks$)/.test(el.name));
     try {
       const draft = JSON.parse(sessionStorage.getItem(draftKey) || 'null');
-      if (draft) draftFields().forEach(el => {
-        if (!Object.hasOwn(draft, el.name) || el.dataset.recordsUnavailable === 'true') return;
-        if (el.type === 'checkbox') el.checked = draft[el.name].includes(el.value);
+      if (draft) fields().forEach(el => {
+        if (!Object.hasOwn(draft, el.name) || el.disabled) return;
+        if (['checkbox', 'radio'].includes(el.type)) el.checked = draft[el.name].includes(el.value);
         else el.value = draft[el.name][0] ?? '';
       });
-    } catch (_) { /* Storage is optional; form submission still works. */ }
-    const updateEvidenceCounts = () => {
-      form.querySelectorAll('[data-criterion]').forEach(row => {
-        const label = row.querySelector('details > summary');
-        if (label) label.textContent = label.textContent.replace(/^\d+ linked/, `${row.querySelectorAll('input[type="checkbox"]:checked').length} linked`);
-      });
-    };
-    updateEvidenceCounts();
+    } catch (_) {}
     const saveDraft = () => {
-      updateEvidenceCounts();
-      const draft = {};
-      draftFields().forEach(el => {
-        draft[el.name] ||= [];
-        if (el.type !== 'checkbox' || el.checked) draft[el.name].push(el.value);
+      const data = {};
+      fields().forEach(el => {
+        if (el.disabled) return; data[el.name] ||= [];
+        if (!['checkbox', 'radio'].includes(el.type) || el.checked) data[el.name].push(el.value);
       });
-      try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch (_) {}
+      try { sessionStorage.setItem(draftKey, JSON.stringify(data)); return true; } catch (_) { return false; }
     };
-    let attempted = false, finalize = false;
-    const validate = () => {
-      const issues = [];
-      form.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
-      const add = (el, message) => { el?.setAttribute('aria-invalid', 'true'); issues.push({el, message}); };
-      for (const row of form.querySelectorAll('[data-criterion]')) {
-        const key = row.dataset.criterion, label = row.dataset.criterionLabel;
-        const score = form.elements[`scores[${key}][score]`], notes = form.elements[`scores[${key}][notes]`];
-        if (score.value.trim() === '') { if (finalize && Number(row.dataset.weight) > 0 && row.dataset.excludedCriterion !== 'true') add(score, `${label}: a score and evidence are required for final approval. Initial submission may leave this blank.`); continue; }
-        if (!Number.isFinite(Number(score.value)) || Number(score.value) < 0 || Number(score.value) > 100) add(score, `${label}: enter a score from 0 to 100.`);
-        if (!notes.value.trim()) add(notes, `${label}: explain why you gave this score.`);
-        const chosen = Array.from(row.querySelectorAll('input[type="checkbox"]:checked'));
-        const kinds = chosen.flatMap(el => el.dataset.evidenceKind === 'Supporting Document' && el.dataset.includesPod === '1' ? ['Supporting Document', 'POD'] : [el.dataset.evidenceKind]);
-        if (!chosen.length) add(score, `${label}: select verified evidence below. If none is available, leave the score blank.`);
-        if (key === 'completion' && chosen.length && (!kinds.includes('Delivery Verification') || !kinds.includes('POD'))) add(score, `${label}: select both a verified Delivery Verification record and a verified POD / delivery receipt.`);
-        if (key === 'fuel' && chosen.length && (!kinds.includes('Fuel') || !(Number(form.dataset.distanceKm) > 0) || (!chosen.some(el => el.dataset.sourceTable === 'route_history' && el.dataset.evidenceKind === 'Fuel') && !kinds.includes('Supporting Document')))) add(score, `${label}: actual fuel consumption evidence and recorded distance are needed; a fuel purchase alone is insufficient.`);
-        if (key === 'on_time') {
-          const outcome = form.elements['scores[on_time][delivery_outcome]'];
-          const hasTiming = form.dataset.deliveryVariance !== '';
-          if (!outcome.value && !hasTiming) add(outcome, `${label}: choose On time or Late according to the warehouse document.`);
-          if (outcome.value && chosen.length && !kinds.includes('Supporting Document')) add(outcome, `${label}: select the verified warehouse Supporting Document for this assessment.`);
-          if (!outcome.value && hasTiming && chosen.length && !kinds.includes('Arrival')) add(outcome, `${label}: select verified Arrival evidence, or choose a warehouse assessment with its supporting document.`);
-          const late = outcome.value ? outcome.value === 'late' : hasTiming && Number(form.dataset.deliveryVariance) > 0;
-          if (late) {
-            const cause = form.elements.delay_cause;
-            if (['Unknown', 'None'].includes(cause.value)) add(cause, `${label}: review delay responsibility before scoring a late delivery, or leave this score blank.`);
-            if (cause.value === 'External' && Number(score.value) < 100) add(score, `${label}: existing rules do not allow penalizing the driver for an external delay.`);
-            if (!kinds.includes('Supporting Document')) add(score, `${label}: delay responsibility needs a verified Supporting Document.`);
+    const rows = Array.from(form.querySelectorAll('[data-criterion]'));
+    const inspect = (row, finalize = false) => {
+      if (row.dataset.excludedCriterion === 'true') return {excluded: true, issues: [], score: null, answered: false};
+      const key = row.dataset.criterion, label = row.dataset.criterionLabel;
+      const answer = row.querySelector('input[type="radio"]:checked');
+      const score = answer && answer.dataset.score !== '' ? Number(answer.dataset.score) : null;
+      const notes = form.elements[`scores[${key}][notes]`];
+      const issues = []; const add = (el, text) => issues.push({el, message: `${label}: ${text}`});
+      if (score === null) {
+        if (finalize && Number(row.dataset.weight) > 0) add(answer || row.querySelector('input[type="radio"]'), 'choose a supported answer before final approval.');
+        return {issues, score, answered: false};
+      }
+      if (!notes.value.trim()) add(notes, 'explain the answer and reference its evidence.');
+      const chosen = Array.from(row.querySelectorAll('input[type="checkbox"]:checked:not(:disabled)'));
+      const kinds = chosen.flatMap(el => el.dataset.evidenceKind === 'Supporting Document' && el.dataset.includesPod === '1' ? ['Supporting Document', 'POD'] : [el.dataset.evidenceKind]);
+      if (!chosen.length) add(answer, 'select verified evidence; uploading alone is insufficient.');
+      if (key === 'completion' && (!kinds.includes('Delivery Verification') || !kinds.includes('POD'))) add(answer, 'select both Delivery Verification and POD evidence.');
+      if (key === 'fuel') {
+        if (!kinds.includes('Fuel') || !(Number(form.dataset.distanceKm) > 0) || (!chosen.some(el => el.dataset.sourceTable === 'route_history' && el.dataset.evidenceKind === 'Fuel') && !kinds.includes('Supporting Document'))) add(answer, 'recorded distance and actual consumption evidence are required; purchased liters alone are insufficient.');
+        if (answer.value !== 'legacy') {
+          const target = form.elements['scores[fuel][target_liters]'], actual = form.elements['scores[fuel][actual_liters]'];
+          if (!(Number(target.value) > 0) || !(Number(actual.value) > 0)) add(target, 'enter the documented positive target and actual consumption in liters.');
+          else {
+            const ratio = Number(actual.value) / Number(target.value);
+            const expected = ratio <= 1.00000001 ? '4' : ratio <= 1.10000001 ? '3' : ratio <= 1.20000001 ? '2' : ratio <= 1.30000001 ? '1' : '0';
+            if (answer.value !== expected) add(answer, 'the answer must match actual consumption compared with the target.');
           }
         }
       }
-      if (form.dataset.deliveryVariance !== '' && Number(form.dataset.deliveryVariance) > 0 && form.elements.delay_cause.value !== 'Unknown' && !form.elements.delay_notes.value.trim()) add(form.elements.delay_notes, 'Delay Explanation: explain the reviewed cause of delay.');
+      if (key === 'on_time') {
+        const cause = form.elements.delay_cause, timed = form.dataset.deliveryVariance !== '', variance = Number(form.dataset.deliveryVariance);
+        const legacyOutcome = row.dataset.legacyOutcome;
+        const late = answer.value === 'legacy' ? (legacyOutcome ? legacyOutcome === 'late' : timed && variance > 0) : answer.value !== '4';
+        if (answer.value !== 'legacy' && timed && ((answer.value === '4' && variance > 0) || (answer.value !== '4' && variance <= 0))) add(answer, 'the answer conflicts with the recorded arrival time. Resolve the arrival record first.');
+        if (['3','2','1','0'].includes(answer.value) && cause.value !== 'Driver') add(cause, 'driver-caused delay requires reviewed Driver responsibility.');
+        if (answer.value === 'external' && cause.value !== 'External') add(cause, 'select External responsibility and document the reason.');
+        if (late && ['Unknown','None'].includes(cause.value)) add(cause, 'review delay responsibility or leave the answer Not Evaluated.');
+        if (late && cause.value === 'External' && score < 100) add(answer, 'external delays cannot penalize the driver.');
+        if ((!timed || late || (answer.value === 'legacy' && legacyOutcome)) && !kinds.includes('Supporting Document')) add(answer, 'select a verified receiving / delay supporting document.');
+        if (timed && !late && !(answer.value === 'legacy' && legacyOutcome) && !kinds.includes('Arrival')) add(answer, 'select verified Arrival evidence.');
+        if (timed && ['3','2','1'].includes(answer.value)) {
+          const expected = variance <= 15 ? '3' : variance <= 60 ? '2' : '1';
+          if (answer.value !== expected) add(answer, 'choose the delay band matching the recorded minutes.');
+        }
+      }
+      return {issues, score, answered: true};
+    };
+    const update = () => {
+      let total = 0, applicable = 0, answered = 0, supported = 0, complete = true; const parts = [];
+      rows.forEach(row => {
+        const result = inspect(row), max = Number(row.dataset.weight);
+        if (result.excluded) return;
+        applicable += max;
+        if (result.answered) answered++;
+        if (result.score !== null && !result.issues.length) {
+          supported++; const earned = result.score * max / 100; total += earned; parts.push(earned.toFixed(2));
+        } else if (max > 0) complete = false;
+      });
+      form.querySelector('[data-performance-total]').textContent = complete && applicable > 0 ? `${(total * 100 / applicable).toFixed(2)}%` : 'Not Evaluated';
+      form.querySelector('[data-performance-calculation]').textContent = complete && applicable > 0 ? `${parts.join(' + ')} = ${total.toFixed(2)} / ${applicable}%${applicable !== 100 ? ' (normalized to 100%)' : ''}` : 'Complete the applicable questions with verified evidence and explanations.';
+      form.querySelector('[data-performance-progress]').textContent = `${answered} of ${rows.length} answered · ${supported} supported`;
+    };
+    const validate = finalize => {
+      const issues = rows.flatMap(row => inspect(row, finalize).issues);
+      if (form.dataset.deliveryVariance !== '' && Number(form.dataset.deliveryVariance) > 0 && form.elements.delay_cause.value !== 'Unknown' && !form.elements.delay_notes.value.trim()) issues.push({el: form.elements.delay_notes, message: 'Delay Explanation: explain the reviewed cause of delay.'});
+      form.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
       summary.replaceChildren(); summary.hidden = !issues.length;
       if (issues.length) {
-        const title = document.createElement('strong');title.textContent = `Please review ${issues.length} item${issues.length === 1 ? '' : 's'} before submitting:`;summary.appendChild(title);
+        const title = document.createElement('strong'); title.textContent = 'Review these items before submitting:'; summary.appendChild(title);
         const list = document.createElement('ul');
         issues.forEach(({el, message}) => {
-          const item = document.createElement('li'), link = document.createElement('button');link.type = 'button';link.className = 'performance-validation-link';link.textContent = message;
-          link.addEventListener('click', () => { el?.closest('details')?.setAttribute('open', '');el?.focus(); });item.appendChild(link);list.appendChild(item);
-        });summary.appendChild(list);
+          el?.setAttribute('aria-invalid', 'true');
+          const item = document.createElement('li'), link = document.createElement('button'); link.type = 'button'; link.className = 'performance-validation-link'; link.textContent = message;
+          link.addEventListener('click', () => { el?.focus(); el?.scrollIntoView({block: 'center'}); }); item.appendChild(link); list.appendChild(item);
+        }); summary.appendChild(list);
       }
       return issues;
     };
-    form.addEventListener('input', () => { saveDraft(); if (attempted) validate(); });
-    form.addEventListener('change', () => { saveDraft(); if (attempted) validate(); });
-    form.addEventListener('submit', event => {
-      attempted = true;finalize = event.submitter?.value === 'finalize';saveDraft();
-      if (validate().length) { event.preventDefault();summary.scrollIntoView({block: 'start', behavior: 'smooth'}); }
+    let attempted = false, finalize = false;
+    form.addEventListener('input', () => { saveDraft(); update(); if (attempted) validate(finalize); });
+    form.addEventListener('change', () => { saveDraft(); update(); if (attempted) validate(finalize); });
+    modal.querySelector('[data-performance-draft]')?.addEventListener('click', () => {
+      form.querySelector('[data-draft-status]').textContent = saveDraft() ? 'Draft saved in this browser tab. It has not been submitted.' : 'Browser storage is unavailable. Keep this form open to retain your answers.';
     });
+    form.addEventListener('submit', event => {
+      attempted = true; finalize = event.submitter?.value === 'finalize'; saveDraft();
+      if (validate(finalize).length) { event.preventDefault(); summary.scrollIntoView({block: 'start', behavior: 'smooth'}); }
+    });
+    update();
   }
   const priorOverflow = document.body.style.overflow;
   document.body.style.overflow = 'hidden';

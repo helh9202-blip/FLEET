@@ -1,0 +1,16 @@
+<?php
+if(PHP_SAPI!=='cli')exit;
+require dirname(__DIR__).'/includes/bootstrap.php';require ROOT_PATH.'/includes/vehicle_document.php';require ROOT_PATH.'/includes/vehicle_specs.php';require ROOT_PATH.'/includes/vehicle_compliance.php';
+$d=ROOT_PATH.'/storage/private/fleet-replacement-20261012';$manifest=json_decode(file_get_contents($d.'/manifest.json'),true);$checks=[];
+function ck($condition,$label){global $checks;if(!$condition)throw new RuntimeException($label);$checks[]=$label;}
+foreach($manifest as $v){$docs=[];
+ foreach(['registration','insurance','ltfrb_permit'] as $type){$e=extract_vehicle_document_data($v[$type],'application/pdf',$type);$t=verify_vehicle_document_type(read_vehicle_document_text($v[$type],'application/pdf'),$type);ck($t['status']==='MATCHED',$v['plate'].' '.$type.' document-type classification');ck($e['status']==='extracted'&&($e['data']['test_fixture']??false),$v['plate'].' '.$type.' extracted and marked test fixture');ck(($e['data']['plate_number']??'')===$v['plate'],$v['plate'].' '.$type.' correct extracted plate');$docs[$type]=['data'=>$e['data']+['document_type_status'=>$t['status']],'status'=>$e['status']];
+ if($type!=='registration'){$m=verify_vehicle_document_match($docs['registration']['data'],$e['data'],$type,null,$e['confidence']);ck($m['status']==='MATCHED',$v['plate'].' '.$type.' identity match');$docs[$type]['data']['vehicle_match_status']=$m['status'];}}
+ foreach(['cargo_length_m'=>'length','cargo_width_m'=>'width','cargo_height_m'=>'height','payload_capacity_kg'=>'payload','cargo_volume_m3'=>'volume'] as $field=>$key)ck(abs((float)($docs['registration']['data'][$field]??0)-$v[$key])<0.001,$v['plate'].' extracted '.$field);
+ $c=vehicle_compliance_evaluate($docs);ck($c['operational']&&$c['test_data']&&$c['status']==='OPERATIONAL (TEST DATA)',$v['plate'].' development-only operational eligibility');
+ $old=$_ENV['APP_ENV'];$_ENV['APP_ENV']='production';$c=vehicle_compliance_evaluate($docs);$_ENV['APP_ENV']=$old;ck(!$c['operational'],$v['plate'].' synthetic documents blocked in production');
+}
+$a=extract_vehicle_document_data($manifest[0]['registration'],'application/pdf','registration');$b=extract_vehicle_document_data($manifest[1]['insurance'],'application/pdf','insurance');ck(verify_vehicle_document_match($a['data'],$b['data'],'insurance',null,$b['confidence'])['status']==='MISMATCHED','Wrong vehicle insurance rejected');
+ck(verify_vehicle_document_type(read_vehicle_document_text($manifest[0]['registration'],'application/pdf'),'insurance')['status']==='MISMATCHED','Registration document rejected in insurance slot');
+foreach([['payload_capacity_kg'=>0,'cargo_volume_m3'=>10],['payload_capacity_kg'=>1000,'cargo_volume_m3'=>201],['payload_capacity_kg'=>1000,'cargo_volume_m3'=>10,'cargo_length_m'=>3]] as $bad){$reject=false;try{vehicle_cargo_spec_validate($bad);}catch(InvalidArgumentException $e){$reject=true;}ck($reject,'Invalid cargo specification rejected: '.json_encode($bad));}
+file_put_contents($d.'/extraction-validation.json',json_encode(['checks_passed'=>count($checks),'checks'=>$checks],JSON_PRETTY_PRINT));echo count($checks)." read-only extraction, identity, compliance and cargo validation checks passed.\n";

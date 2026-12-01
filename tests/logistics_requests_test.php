@@ -17,13 +17,17 @@ foreach($pdo->query("SELECT table_name,column_name FROM information_schema.colum
 }
 foreach(['system_settings','roles','permissions','role_permissions','users'] as $table)$pdo->exec('INSERT INTO "'.$table.'" SELECT * FROM public."'.$table.'"');
 $actor=['id'=>1,'name'=>'Test Requester','role_code'=>'customer'];
-$input=['request_purpose'=>'Cargo Transport','cargo_type'=>'Packaged goods','cargo_weight_kg'=>'1000.000','cargo_volume_m3'=>'5.000','cargo_quantity'=>'10','origin'=>'Manila Warehouse','destination'=>'Batangas Depot','departure_date'=>date('Y-m-d',strtotime('+2 days')),'departure_time'=>'09:00','contact_person'=>'Test Contact','contact_phone'=>'09170000000','special_handling'=>'Keep dry','notes'=>''];
+$input=['cargo_category'=>'General Goods','cargo_unit'=>'Boxes','request_purpose'=>'Cargo Transport','cargo_type'=>'Packaged goods','cargo_weight_kg'=>'1000.000','cargo_volume_m3'=>'5.000','cargo_quantity'=>'10','origin'=>'Manila Warehouse','destination'=>'Batangas Depot','departure_date'=>date('Y-m-d',strtotime('+2 days')),'departure_time'=>'09:00','contact_person'=>'Test Contact','contact_phone'=>'09170000000','special_handling'=>'Keep dry','notes'=>''];
 $id=logistics_create_mock_request($pdo,$input+['source_system'=>'Fake','integration_mode'=>'API','assigned_vehicle_id'=>'HACK','customer_id'=>999,'status'=>'Approved'],$actor);
 $q=$pdo->prepare('SELECT * FROM reservations WHERE id=?');$q->execute([$id]);$r=$q->fetch();
 logistics_check($r['request_kind']==='Cargo'&&$r['passenger_count']===0,'Cargo request uses no passenger demand');
 logistics_check($r['source_system']==='Logistics 1'&&$r['integration_mode']==='Mock','Server sets honest mock source');
 logistics_check((int)$r['customer_id']===1&&$r['status']==='Pending Approval','Owner and review state cannot be forged');
 logistics_check(!$r['assigned_vehicle_id']&&!$r['assigned_driver_id'],'Requester cannot allocate resources');
+logistics_check($r['cargo_category']==='General Goods'&&$r['cargo_unit']==='Boxes','Category and quantity unit persist with the specific cargo');
+logistics_check(cargo_quantity_display($r)==='10 boxes'&&cargo_display_name($r)==='General Goods · Packaged goods','Shared labels show category, specific cargo and units');
+logistics_check(cargo_display_name(['cargo_type'=>'Legacy item'])==='Legacy item'&&cargo_quantity_display(['cargo_quantity'=>4])==='4 units','Legacy cargo remains readable without inferred categories');
+foreach(['cargo_category'=>['','Unknown',['Furniture']],'cargo_unit'=>['','Unknown',['Pieces']],'cargo_type'=>['',str_repeat('x',121),['invalid']]] as $field=>$values)foreach($values as $value)logistics_reject(fn()=>logistics_request_validate(array_replace($input,[$field=>$value])),'Invalid cargo classification rejected');
 logistics_check(!$r['departure_schedule_instance_id']&&$r['total_booking_fare']===null,'No passenger schedules or fares');
 logistics_check((int)$pdo->query('SELECT count(*) FROM reservation_events')->fetchColumn()===1,'Submission records event history');
 logistics_reject(fn()=>logistics_create_mock_request($pdo,$input,['id'=>1,'name'=>'Admin','role_code'=>'fleet_admin']),'Role is enforced');
@@ -77,6 +81,7 @@ if(($argv[1]??'')==='render') {
  $_GET=[];ob_start();require ROOT_PATH.'/modules/customer-portal/reservations.php';$html=ob_get_clean();
  logistics_check(strpos($html,'Logistics 1 Requester')!==false&&strpos($html,'name="cargo_weight_kg"')!==false,'Requester UI renders cargo fields and role name');
  logistics_check(strpos($html,'name="passenger_count"')===false&&strpos($html,'name="vehicle_id"')===false&&strpos($html,'name="driver_id"')===false,'Requester form exposes no passenger or assignment inputs');
+ logistics_check(str_contains($html,'name="cargo_category"')&&str_contains($html,'name="cargo_unit"')&&str_contains($html,'Specific Cargo / Item Description'),'Requester form captures all classification fields');
  echo "Requester template render checks passed with isolated data.\n";
 }
 if(($argv[1]??'')==='assign') {

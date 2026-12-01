@@ -2,8 +2,12 @@
 require_once dirname(__DIR__) . '/includes/bootstrap.php';
 require_once ROOT_PATH . '/includes/vehicle_photo.php';
 require_login();
-if (!can('vehicles.view') && !can('dispatch.view') && !can('reservations.view')) { http_response_code(403); exit; }
 $id = is_string($_GET['vehicle'] ?? null) ? $_GET['vehicle'] : '';
+if(has_role('driver')){
+    $owner=db()->prepare("SELECT 1 FROM drivers d JOIN vehicles v ON v.id=? WHERE d.user_id=? AND (v.assigned_driver_id=d.id OR EXISTS(SELECT 1 FROM trips t WHERE t.driver_id=d.id AND t.vehicle_id=v.id AND t.status IN ('In Transit','Returning to Depot')))");
+    $owner->execute([$id,current_user()['id']]);
+    if(!can('driver.portal')||!$owner->fetchColumn()){http_response_code(403);exit;}
+}elseif (!can('vehicles.view') && !can('dispatch.view') && !can('reservations.view')) { http_response_code(403); exit; }
 $stmt = db()->prepare('SELECT id FROM vehicles WHERE id=?');
 $stmt->execute([$id]);
 if (!$stmt->fetchColumn()) { http_response_code(404); exit; }

@@ -234,6 +234,19 @@ CREATE TABLE maintenance_orders (
   estimated_cost DECIMAL(12,2) DEFAULT NULL,
   notes          TEXT DEFAULT NULL,
   source_trip_id VARCHAR(20) DEFAULT NULL,
+  reported_issue_type VARCHAR(200),
+  reported_issue TEXT,
+  reported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reported_at TIMESTAMPTZ,
+  diagnosis TEXT,
+  service_provider VARCHAR(200),
+  quotation_reference VARCHAR(200),
+  service_performed TEXT,
+  invoice_reference VARCHAR(200),
+  actual_cost DECIMAL(12,2) CHECK(actual_cost>=0),
+  completed_at TIMESTAMPTZ,
+  recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
   created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_wo_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles(id) ON DELETE CASCADE,
   CONSTRAINT fk_wo_source_trip FOREIGN KEY (source_trip_id) REFERENCES trips(id) ON DELETE SET NULL
@@ -459,6 +472,7 @@ CREATE UNIQUE INDEX uq_active_trip_vehicle ON trips(vehicle_id)
 CREATE INDEX idx_trips_status ON trips(status);
 CREATE INDEX idx_trips_route_history ON trips(route_history_id);
 CREATE INDEX idx_wo_status ON maintenance_orders(status);
+CREATE UNIQUE INDEX maintenance_one_open_order_per_vehicle ON maintenance_orders(vehicle_id) WHERE status IN ('Scheduled','In Repair');
 CREATE INDEX idx_fuel_date ON fuel_transactions(transaction_date);
 CREATE INDEX idx_fuel_trip ON fuel_transactions(trip_id);
 CREATE INDEX idx_rh_log ON route_history(log_id);
@@ -810,3 +824,36 @@ INSERT INTO system_settings (setting_key, setting_value, description) VALUES
 ('ai.recommendation_1', 'Route Rationalization Savings|Using Module 6 AI Route Planning saved approximately ₱42,300 in unnecessary diesel idling on NLEX routes.', 'AI cost optimization recommendation #1'),
 ('ai.recommendation_2', 'Driver Efficiency Reward|Danilo Santos and Mark Bautista achieved >95% fuel score, yielding 8% lower consumption vs fleet baseline.', 'AI cost optimization recommendation #2'),
 ('ai.recommendation_3', 'Fleet PMS Predictor|Timely preventative maintenance on Grand View Coach avoided estimated ₱90k unplanned gearbox repairs.', 'AI cost optimization recommendation #3');
+
+-- Local staffing requests for manual HR 1 handoff.
+BEGIN;
+CREATE TABLE IF NOT EXISTS driver_requests (
+ id BIGSERIAL PRIMARY KEY,
+ requested_by INTEGER NOT NULL REFERENCES users(id),
+ status VARCHAR(32) NOT NULL DEFAULT 'Draft' CHECK(status IN ('Draft','Pending HR Submission','Manually Submitted')),
+ requirements JSONB NOT NULL DEFAULT '{}',
+ revision INTEGER NOT NULL DEFAULT 1,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ submitted_at TIMESTAMPTZ,
+ handoff_at TIMESTAMPTZ,
+ handoff_by INTEGER REFERENCES users(id),
+ handoff_reference VARCHAR(250),
+ CHECK(status <> 'Manually Submitted' OR (handoff_at IS NOT NULL AND handoff_by IS NOT NULL AND length(trim(handoff_reference))>0))
+);
+CREATE TABLE IF NOT EXISTS driver_request_events (
+ id BIGSERIAL PRIMARY KEY,
+ request_id BIGINT NOT NULL REFERENCES driver_requests(id),
+ actor_id INTEGER NOT NULL REFERENCES users(id),
+ status VARCHAR(32) NOT NULL,
+ note TEXT NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+COMMIT;
+
+-- Explicit cargo classification; legacy descriptions remain unchanged.
+BEGIN;
+ALTER TABLE reservations ADD COLUMN IF NOT EXISTS cargo_category VARCHAR(40), ADD COLUMN IF NOT EXISTS cargo_unit VARCHAR(20);
+ALTER TABLE reservations ADD CONSTRAINT reservations_cargo_category_valid CHECK(cargo_category IS NULL OR cargo_category IN ('Furniture','Construction Materials','Appliances & Electronics','Food & Beverages','General Goods','Other'));
+ALTER TABLE reservations ADD CONSTRAINT reservations_cargo_unit_valid CHECK(cargo_unit IS NULL OR cargo_unit IN ('Pieces','Boxes','Sacks','Pallets','Crates','Bundles','Loads','Units'));
+COMMIT;

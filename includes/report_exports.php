@@ -59,26 +59,77 @@ function reports_export_csv(array $m,string $path): void
         }
     } finally { fclose($f); }
 }
+/** Keep portrait tables readable while retaining every field and a record identifier. */
+function reports_pdf_groups(array $section): array
+{
+    $groups=[];
+    foreach($section['pdf_groups'] as $fields) {
+        $identifier=$fields[0];
+        if(count($fields)<=4) { $groups[]=$fields; continue; }
+        foreach(array_chunk(array_slice($fields,1),3) as $chunk) $groups[]=array_merge([$identifier],$chunk);
+    }
+    return $groups;
+}
+function reports_pdf_html(array $m): string
+{
+    $esc=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
+    // The print JPEG embeds without requiring the optional PHP GD extension.
+    $logoPath=ROOT_PATH.'/assets/images/toursphere-logo-print.jpg';
+    $logo=is_file($logoPath)?'<img alt="" style="width:30pt;height:30pt;vertical-align:middle;margin-right:8pt" src="data:image/jpeg;base64,'.base64_encode(file_get_contents($logoPath)).'">':'';
+    $html='<html><head><meta charset="utf-8"><style>
+    @page{margin:40pt 38pt 42pt}body{font-family:DejaVu Sans;font-size:9pt;color:#202936;line-height:1.3}
+    .letterhead{border-bottom:1.3pt solid #17365b;padding-bottom:8pt;margin-bottom:10pt}.brand{font-size:17pt;font-weight:bold;color:#17365b}.subtitle{font-size:8pt;color:#536172}
+    h1{font-size:14pt;text-align:center;margin:10pt 0 3pt;color:#172d4b}h2{font-size:10pt;color:#17365b;margin:12pt 0 5pt;page-break-after:avoid}
+    p{margin:4pt 0}.range{text-align:center;font-size:9pt;margin-bottom:10pt}.metadata{font-size:8pt;width:100%;border-collapse:collapse;margin-bottom:8pt}.metadata td{padding:2pt 0;vertical-align:top}.right{text-align:right}
+    .summary{font-size:8pt;line-height:1.6;margin-bottom:10pt}.records{width:100%;border-collapse:collapse;table-layout:fixed}.records th{background:#edf0f3;text-align:left;font-size:8pt;font-weight:bold}
+    .records td,.records th{padding:4pt 4pt;border-bottom:.5pt solid #cfd6df;overflow-wrap:break-word;word-wrap:break-word;vertical-align:top}
+    .records td{font-size:8pt;line-height:1.3}thead{display:table-header-group}tr{page-break-inside:avoid}td.identifier{font-weight:bold}td.number{text-align:right}
+    .caption,.notes{font-size:7.5pt;color:#536172}.caption{margin:3pt 0 5pt;page-break-after:avoid}.notes p{margin:3pt 0}.total{font-size:8pt;font-weight:bold;margin-top:5pt}
+    .running{position:fixed;top:-25pt;font-size:7pt;color:#536172;border-bottom:.4pt solid #dce1e7;padding-bottom:4pt;width:100%}
+    </style></head><body><div class="running">'.$esc($m['company'].' · '.$m['title'].' · '.$m['range']['label']).'</div><div class="letterhead"><div class="brand">'.$logo.$esc($m['company']).'</div><div class="subtitle">Fleet &amp; Transportation Management</div></div><h1>'.$esc($m['title']).'</h1><p class="range">Reporting period: '.$esc($m['range']['label']).'</p><table class="metadata"><tr><td>Prepared by: '.$esc($m['generated_by']).'</td><td class="right">Generated: '.$esc(reports_value($m['generated_at'],'datetime')).'</td></tr><tr><td>Role: '.$esc($m['generated_role']).'</td><td class="right">Time zone: '.$esc($m['timezone']).'</td></tr></table><h2>Report Summary</h2><p class="summary">';
+    $summary=[];
+    foreach($m['metrics'] as $metric) $summary[]=$esc($metric['label']).': <b>'.$esc(reports_value($metric['value'],$metric['type'])).'</b>';
+    $html.=implode(' &nbsp; · &nbsp; ',$summary).'</p>';
+    foreach($m['sections'] as $key=>$section) {
+        foreach(reports_pdf_groups($section) as $groupIndex=>$fields) {
+            $html.='<h2>'.$esc($section['title']).($groupIndex?' — continued':'').'</h2><p class="caption">'.$esc(implode(' · ',array_map(static fn($field)=>$section['columns'][$field]['label'],$fields))).'</p><table class="records"><thead><tr>';
+            foreach($fields as $field) $html.='<th>'.$esc($section['columns'][$field]['label']).'</th>';
+            $html.='</tr></thead><tbody>';
+            foreach(reports_rows($m,$key) as $row) {
+                $html.='<tr>';
+                foreach($fields as $field) {
+                    $column=$section['columns'][$field];
+                    $class=$column['type']==='id'?'identifier':(in_array($column['type'],['integer','decimal','money','percent'],true)?'number':'');
+                    $html.='<td class="'.$class.'">'.$esc(reports_value($row[$field]??null,$column['type'])).'</td>';
+                }
+                $html.='</tr>';
+            }
+            if(!$section['count']) $html.='<tr><td colspan="'.count($fields).'">No report data is available for the selected period.</td></tr>';
+            $html.='</tbody></table>';
+        }
+        $html.='<p class="caption right">Total records: '.number_format($section['count']).'</p>';
+        if($section['totals']) {
+            $html.='<p class="total">Grand total: ';
+            foreach($section['totals'] as $field=>$value) $html.=$esc($section['columns'][$field]['label'].': '.reports_value($value,$section['columns'][$field]['type'])).' &nbsp; ';
+            $html.='</p>';
+        }
+    }
+    $html.='<h2>Reporting Notes</h2><div class="notes">';
+    foreach($m['notes'] as $note) $html.='<p>'.$esc($note).'</p>';
+    return $html.'</div></body></html>';
+}
 function reports_export_pdf(array $m,string $path): void
 {
     require_once ROOT_PATH.'/lib/reporting/dompdf/autoload.inc.php';
-    $esc=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
-    $html='<html><head><meta charset="utf-8"><style>@page{margin:48px 30px 44px}body{font-family:DejaVu Sans;font-size:9px;color:#1f2937}h1{font-size:22px;color:#24558a;margin:8px 0}h2{font-size:15px;margin:18px 0 8px}p{line-height:1.5;margin:5px 0}.brand{font-size:18px;font-weight:bold;color:#24558a}.muted{color:#6b7280}.metrics{width:100%;border-collapse:collapse}.metrics td{padding:9px;background:#f8fafc;border:1px solid #eef2f7}.metrics strong{font-size:15px}.records{width:100%;border-collapse:collapse;table-layout:fixed}.records th{background:#eaf1fa;text-align:left;font-size:8px}.records td,.records th{padding:6px 5px;border-bottom:1px solid #e3e8ef;overflow-wrap:break-word;word-wrap:break-word;vertical-align:top}.records td{font-size:8px}thead{display:table-header-group}tr{page-break-inside:avoid}td.identifier{font-weight:bold;color:#24558a}td.number{text-align:right}.block{page-break-before:always}.notes{font-size:8px;line-height:1.5}.total{background:#f0f4f8;font-weight:bold}.running{position:fixed;top:-30px;font-size:8px;color:#6b7280}</style></head><body><div class="running">'.$esc($m['company'].' · '.$m['title'].' · '.$m['range']['label']).'</div><div class="brand">'.$esc($m['company']).'</div><p class="muted">Fleet &amp; Transportation Management</p><h1>'.$esc($m['title']).'</h1><p>Reporting Period: <b>'.$esc($m['range']['label']).'</b></p><p class="muted">Generated: '.$esc($m['generated_at'].' · '.$m['timezone']).'<br>Generated By: '.$esc($m['generated_by'].' · '.$m['generated_role']).'</p><h2>Operational Summary</h2><table class="metrics">';
-    foreach(array_chunk($m['metrics'],3) as $chunk) { $html.='<tr>'; foreach($chunk as $metric) $html.='<td>'.$esc($metric['label']).'<br><strong>'.$esc(reports_value($metric['value'],$metric['type'])).'</strong></td>'; $html.='</tr>'; }
-    $html.='</table><h2>Reporting Notes &amp; Definitions</h2><div class="notes">'; foreach($m['notes'] as $note) $html.='<p>'.$esc($note).'</p>'; $html.='</div>';
-    foreach($m['sections'] as $key=>$s) foreach($s['pdf_groups'] as $groupIndex=>$fields) {
-        $html.='<div class="block"><h2>'.$esc($s['title']).'</h2><p class="muted">'.$s['count'].' records · '.($groupIndex+1).' of '.count($s['pdf_groups']).' detail sections · '.$esc($m['range']['label']).'</p><table class="records"><thead><tr>';
-        foreach($fields as $field) $html.='<th>'.$esc($s['columns'][$field]['label']).'</th>'; $html.='</tr></thead><tbody>';
-        foreach(reports_rows($m,$key) as $row) { $html.='<tr>'; foreach($fields as $field) { $col=$s['columns'][$field]; $class=$col['type']==='id'?'identifier':(in_array($col['type'],['integer','decimal','money','percent'],true)?'number':''); $html.='<td class="'.$class.'">'.$esc(reports_value($row[$field]??null,$col['type'])).'</td>'; } $html.='</tr>'; }
-        if(!$s['count']) $html.='<tr><td colspan="'.count($fields).'">No report data is available for the selected period.</td></tr>';
-        $html.='</tbody></table>';
-        if($s['totals'] && $groupIndex===0) { $html.='<p class="total">Grand Total: '; foreach($s['totals'] as $field=>$value) $html.=$esc($s['columns'][$field]['label'].': '.reports_value($value,$s['columns'][$field]['type'])).' &nbsp; '; $html.='</p>'; }
-        $html.='</div>';
-    }
-    $html.='</body></html>';
     $options=new \Dompdf\Options(); $options->set('isRemoteEnabled',false); $options->set('isPhpEnabled',false); $options->set('isJavascriptEnabled',false); $options->set('defaultFont','DejaVu Sans'); $options->set('tempDir',reports_storage());
-    $pdf=new \Dompdf\Dompdf($options); $pdf->setPaper('A4','landscape'); $pdf->loadHtml($html,'UTF-8'); $pdf->render();
+    $pdf=new \Dompdf\Dompdf($options); $pdf->setPaper('A4','portrait'); $pdf->loadHtml(reports_pdf_html($m),'UTF-8'); $pdf->render();
     $canvas=$pdf->getCanvas(); $font=$pdf->getFontMetrics()->getFont('DejaVu Sans','normal');
-    $canvas->page_text(32,566,'TourSphere · '.$m['generated_at'],$font,7,[0.4,0.45,0.5]); $canvas->page_text(720,566,'Page {PAGE_NUM} of {PAGE_COUNT}',$font,7,[0.4,0.45,0.5]);
+    $canvas->page_script(static function($pageNumber,$pageCount,$canvas,$fontMetrics) use($font,$m) {
+        $height=$canvas->get_height(); $width=$canvas->get_width();
+        $canvas->line(38,$height-33,$width-38,$height-33,[0.75,0.79,0.83],0.5);
+        $canvas->text(38,$height-27,$m['company'].' · System-generated report',$font,7,[0.35,0.4,0.46]);
+        $label='Page '.$pageNumber.' of '.$pageCount;
+        $canvas->text($width-38-$fontMetrics->getTextWidth($label,$font,7),$height-27,$label,$font,7,[0.35,0.4,0.46]);
+    });
     if(file_put_contents($path,$pdf->output())===false) throw new RuntimeException('PDF generation failed.');
 }

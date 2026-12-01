@@ -10,7 +10,7 @@ function dashboard_operations_source(): string {
 }
 
 function dashboard_calendar(PDO $pdo, string $start, string $end): array {
-    $q = $pdo->prepare("SELECT r.id AS reservation_id,r.external_request_id,r.request_kind,r.cargo_type,
+    $q = $pdo->prepare("SELECT r.id AS reservation_id,r.external_request_id,r.request_kind,r.cargo_type,r.cargo_category,r.cargo_unit,
         r.origin,r.destination,COALESCE(t.scheduled_departure,r.departure_date+COALESCE(NULLIF(r.departure_time,'')::time,'00:00'::time)) AS departure,
         r.return_date,r.return_time,COALESCE(t.status,r.status) AS status,t.id AS trip_id,v.plate_number,d.name AS driver_name
         ".dashboard_operations_source()."

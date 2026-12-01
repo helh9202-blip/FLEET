@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/maintenance_costs.php';
 
 /** Shared, read-only financial rules for Transport Cost Analysis. */
 
@@ -34,14 +35,15 @@ function cost_date_range(array $input, ?string $defaultFrom = null, ?string $def
 
 function cost_sources_sql(bool $includeSourceId = false): string
 {
+    $maintenanceAmount=maintenance_cost_amount_sql('m');$maintenanceDate=maintenance_cost_date_sql('m');
     $fuelId=$includeSourceId ? 'id AS source_id, ' : '';
-    $maintenanceId=$includeSourceId ? 'id, ' : '';
+    $maintenanceId=$includeSourceId ? 'm.id, ' : '';
     $tripId=$includeSourceId ? 'id, ' : '';
     return "SELECT {$fuelId}transaction_date::timestamp AS occurred_at, vehicle_id, trip_id, 'Fuel'::text AS category, total_cost::numeric AS amount
               FROM fuel_transactions WHERE verification_status='Verified'
             UNION ALL
-            SELECT {$maintenanceId}scheduled_date::timestamp, vehicle_id, source_trip_id, 'Maintenance'::text, COALESCE(estimated_cost,0)::numeric
-              FROM maintenance_orders WHERE status='Completed'
+            SELECT {$maintenanceId}{$maintenanceDate}::timestamp, m.vehicle_id, m.source_trip_id, 'Maintenance'::text, {$maintenanceAmount}::numeric
+              FROM maintenance_orders m WHERE m.status='Completed' AND {$maintenanceAmount} IS NOT NULL
             UNION ALL
             SELECT {$tripId}actual_arrival, vehicle_id, id, 'Toll'::text, COALESCE(toll_fee,0)::numeric
               FROM trips WHERE status='Completed' AND actual_arrival IS NOT NULL";

@@ -15,7 +15,7 @@ $pdo->exec("UPDATE vehicles SET avg_fuel_km='9 km/L',fuel_type='Diesel',current_
 $pdo->exec("INSERT INTO fuel_price_history(fuel_type,price_per_liter,effective_date,source,updated_by) VALUES ('Diesel',60,CURRENT_DATE,'Isolated test reference',1)");
 $trip=funding_trip($pdo,'T-OPS');
 $estimate=funding_estimate($pdo,$trip);ops_check($estimate['estimated_liters']===10.0,'Estimate uses route distance and configured vehicle efficiency');
-$unreliable=$trip;$unreliable['avg_fuel_km']='9 km/L (est.)';ops_check(funding_estimate($pdo,$unreliable)['estimated_liters']===null,'Development type defaults are not treated as reliable records');
+$unreliable=$trip;$unreliable['avg_fuel_km']='9 km/L (est.)';ops_check(funding_estimate($pdo,$unreliable)['estimated_liters']===10.0&&str_contains(funding_estimate($pdo,$unreliable)['efficiency_source'],'not measured'),'Configured development efficiency remains an explicitly labeled planning estimate');
 $documented=funding_estimate($pdo,$unreliable,['value'=>9,'source'=>'Isolated test documented historical reference']);ops_check($documented['estimated_liters']===10.0&&str_contains($documented['efficiency_source'],'planning reference'),'Documented reference supports planning without changing vehicle data');
 ops_reject(fn()=>funding_estimate($pdo,$unreliable,['value'=>9,'source'=>'']),'Manual reference needs supporting source');
 $assess=['assessment'=>'Test evidence only','instructions'=>'Test instructions only','assessment_result'=>'Authorized','estimated_liters'=>10,'maximum_amount'=>600];

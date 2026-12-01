@@ -54,7 +54,7 @@ if (!function_exists('nav_active')) {
         <li class="nav-item-custom">
           <a class="nav-link-custom <?= nav_active('trip-performance') ?>" href="<?= BASE_URL ?>/modules/driver-trip-performance/trip-performance.php">
             <i class="bi bi-clipboard-check"></i>
-            <span class="nav-label">Trip Performance</span>
+            <span class="nav-label">My Trip Performance</span>
           </a>
         </li>
         <li class="nav-item-custom">
@@ -171,7 +171,7 @@ if (!function_exists('nav_active')) {
             <i class="bi bi-chevron-down ms-auto nav-chevron small"></i>
           </a>
           <ul class="nav-submenu <?= $is_m3_active ? 'open' : '' ?>">
-            <li><a class="nav-sublink <?= nav_active('drivers') ?>" href="<?= BASE_URL ?>/modules/driver-trip-performance/driver-performance.php">Driver Performance</a></li>
+            <li><a class="nav-sublink <?= nav_active('drivers') ?>" href="<?= BASE_URL ?>/modules/driver-trip-performance/driver-performance.php">Driver</a></li>
             <li><a class="nav-sublink <?= nav_active('trip-performance') ?>" href="<?= BASE_URL ?>/modules/driver-trip-performance/trip-performance.php">Trip Performance</a></li>
           </ul>
         </li>

@@ -2,8 +2,11 @@
   'use strict';
   const period = document.getElementById('report-period');
   const custom = document.getElementById('report-custom');
-  function updateDates() { if (!custom) return; const active = period.value === 'custom'; custom.hidden = !active; custom.querySelectorAll('input').forEach(input => { input.required = active; input.disabled = !active; }); }
-  period?.addEventListener('change', updateDates); updateDates();
+  // Preset periods are computed on the server; editing a boundary selects a custom range.
+  function updateDates() { custom?.querySelectorAll('input').forEach(input => { input.required = period.value === 'custom'; }); }
+  period?.addEventListener('change', updateDates);
+  custom?.querySelectorAll('input').forEach(input => input.addEventListener('change', () => { period.value = 'custom'; updateDates(); }));
+  updateDates();
   let busy = false;
   const status = document.getElementById('report-status');
   function message(text) { if (status) { status.textContent = text; status.hidden = false; } }

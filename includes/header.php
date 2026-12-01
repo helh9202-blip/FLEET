@@ -67,6 +67,7 @@ if (!isset($header_notifications)) {
   <link rel="stylesheet" href="<?= BASE_URL ?>/css/vehicle-photo.css?v=<?= (int)filemtime(ROOT_PATH . '/css/vehicle-photo.css') ?>">
   <link rel="stylesheet" href="<?= BASE_URL ?>/css/style.css?v=<?= (int)@filemtime(ROOT_PATH . '/css/style.css') ?>">
   <?php if (($active_page ?? '') === 'dashboard'): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/dashboard.css?v=<?= (int)@filemtime(ROOT_PATH . '/css/dashboard.css') ?>"><?php endif; ?>
+  <?php if (($active_page ?? '') === 'driver-dashboard'): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/driver-dashboard.css?v=<?= (int)filemtime(ROOT_PATH.'/css/driver-dashboard.css') ?>"><?php endif; ?>
   <?php if (in_array(($active_page ?? ''), ['vehicles', 'vehicle-assignment', 'maintenance'], true)): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/fleet-vehicles.css?v=<?= (int)@filemtime(ROOT_PATH . '/css/fleet-vehicles.css') ?>"><?php endif; ?>
   <?php if (in_array(($active_page ?? ''), ['reservations', 'dispatch-board', 'trip-schedule'], true)): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/reservation-dispatch.css?v=<?= (int)@filemtime(ROOT_PATH . '/css/reservation-dispatch.css') ?>"><?php endif; ?>
   <?php if (in_array(($active_page ?? ''), ['drivers', 'trip-performance'], true)): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/driver-trip-monitoring.css?v=<?= (int)@filemtime(ROOT_PATH . '/css/driver-trip-monitoring.css') ?>"><?php endif; ?>
@@ -75,6 +76,8 @@ if (!isset($header_notifications)) {
   <?php if (in_array(($active_page ?? ''), ['ai-route-planner', 'route-history'], true)): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/ai-route-optimization.css?v=<?= (int)@filemtime(ROOT_PATH . '/css/ai-route-optimization.css') ?>"><?php endif; ?>
   <?php if (($active_page ?? '') === 'settings'): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/settings.css?v=<?= (int)filemtime(ROOT_PATH . '/css/settings.css') ?>"><?php endif; ?>
   <?php if (($active_page ?? '') === 'reports'): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/reports.css?v=<?= (int)filemtime(ROOT_PATH . '/css/reports.css') ?>"><?php endif; ?>
+  <?php if (($active_page ?? '') === 'driver-trips'): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/driver-trips.css?v=<?= (int)filemtime(ROOT_PATH.'/css/driver-trips.css') ?>"><?php endif; ?>
+  <?php if (($active_page ?? '') === 'trip-performance' && has_role('driver')): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/my-trip-performance.css?v=<?= (int)filemtime(ROOT_PATH.'/css/my-trip-performance.css') ?>"><?php endif; ?>
   <link rel="stylesheet" href="<?= BASE_URL ?>/css/theme.css?v=<?= (int)filemtime(ROOT_PATH . '/css/theme.css') ?>">
   <?php if (session_timeout_applies($current_user['role_code'] ?? '')): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/session-timeout.css?v=<?= (int)filemtime(ROOT_PATH . '/css/session-timeout.css') ?>"><?php endif; ?>
   <?php if ($include_role_portal_polish): ?><link rel="stylesheet" href="<?= BASE_URL ?>/css/role-portals.css?v=<?= (int)filemtime(ROOT_PATH . '/css/role-portals.css') ?>"><?php endif; ?>

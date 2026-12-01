@@ -2,6 +2,7 @@
 require_once __DIR__.'/reservation-assignment.php';
 require_once __DIR__.'/vehicle_efficiency.php';
 require_once __DIR__.'/funding_route_estimate.php';
+require_once __DIR__.'/maintenance_costs.php';
 const TRIP_FUNDING_MOCK_DELAY_SECONDS = 5;
 function funding_can_manage(): bool { return has_role(['fleet_admin','dispatcher']) && can('dispatch.manage'); }
 function funding_can_view(): bool { return has_role(['fleet_admin','dispatcher','fleet_manager']) && can('dispatch.view'); }
@@ -23,7 +24,7 @@ function fuel_save_price(PDO $pdo,string $type,string $price,string $effective,s
 function funding_trip(PDO $pdo,string $id): ?array {
  $q=$pdo->prepare("SELECT t.*,r.status reservation_status,r.assigned_vehicle_id,r.assigned_driver_id,r.route_distance_km,r.departure_schedule_instance_id,
  r.departure_date,r.departure_time,r.return_date,r.return_time,r.passenger_count,r.required_capacity,r.vehicle_requested,r.customer_id,r.notes,
- r.request_kind,r.cargo_type,r.cargo_weight_kg,r.cargo_volume_m3,r.cargo_quantity,r.special_handling,
+ r.request_kind,r.cargo_type,r.cargo_category,r.cargo_unit,r.cargo_weight_kg,r.cargo_volume_m3,r.cargo_quantity,r.special_handling,
  v.fuel_type,v.avg_fuel_km,v.plate_number,v.brand,v.model,v.status vehicle_status,d.name driver_name
  FROM trips t JOIN reservations r ON r.id=t.reservation_id LEFT JOIN vehicles v ON v.id=t.vehicle_id LEFT JOIN drivers d ON d.id=t.driver_id WHERE t.id=?");
  $q->execute([$id]);return $q->fetch() ?: null;
@@ -95,7 +96,7 @@ function funding_comparison_rows(PDO $pdo,string $start,string $end,?string $dri
  LEFT JOIN LATERAL(SELECT * FROM trip_funding_requests WHERE trip_id=t.id AND status='Funding Confirmed' ORDER BY id DESC LIMIT 1) f ON true
  LEFT JOIN trip_cost_estimates e ON e.id=f.estimate_id
  LEFT JOIN LATERAL(SELECT SUM(liters) liters,SUM(total_cost) cost FROM fuel_transactions WHERE trip_id=t.id AND verification_status='Verified') fuel ON true
- LEFT JOIN LATERAL(SELECT SUM(estimated_cost) cost FROM maintenance_orders WHERE source_trip_id=t.id AND status='Completed') maintenance ON true
+ LEFT JOIN LATERAL(SELECT SUM(COALESCE(actual_cost,estimated_cost)) cost FROM maintenance_orders WHERE source_trip_id=t.id AND status='Completed') maintenance ON true
  LEFT JOIN route_history rh ON rh.log_id=t.route_history_id
  WHERE COALESCE(t.actual_arrival,t.scheduled_departure)>=?::date AND COALESCE(t.actual_arrival,t.scheduled_departure)<?::date
  AND (?::varchar IS NULL OR t.driver_id=?::varchar) AND (?::varchar IS NULL OR t.vehicle_id=?::varchar)
@@ -103,7 +104,7 @@ function funding_comparison_rows(PDO $pdo,string $start,string $end,?string $dri
  $q->execute([$start,$end,$driverId,$driverId,$vehicleId,$vehicleId]);return $q->fetchAll();
 }
 function funding_actual_cost(PDO $pdo,string $tripId): ?float {
- $q=$pdo->prepare("SELECT (SELECT SUM(total_cost) FROM fuel_transactions WHERE trip_id=t.id AND verification_status='Verified') fuel,(SELECT SUM(estimated_cost) FROM maintenance_orders WHERE source_trip_id=t.id AND status='Completed') maintenance,t.toll_fee FROM trips t WHERE t.id=?");$q->execute([$tripId]);$r=$q->fetch();
+ $q=$pdo->prepare("SELECT (SELECT SUM(total_cost) FROM fuel_transactions WHERE trip_id=t.id AND verification_status='Verified') fuel,(SELECT SUM(COALESCE(actual_cost,estimated_cost)) FROM maintenance_orders WHERE source_trip_id=t.id AND status='Completed') maintenance,t.toll_fee FROM trips t WHERE t.id=?");$q->execute([$tripId]);$r=$q->fetch();
  if(!$r || ($r['fuel']===null && $r['maintenance']===null && $r['toll_fee']===null))return null;
  return (float)($r['fuel']??0)+(float)($r['maintenance']??0)+(float)($r['toll_fee']??0);
 }

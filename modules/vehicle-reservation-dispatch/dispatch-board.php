@@ -89,7 +89,7 @@ $closedFilter="NOT t.is_archived AND t.status IN ('Completed','Cancelled','Incom
 $closedTotal=(int)$pdo->query("SELECT COUNT(*) FROM trips t LEFT JOIN reservations r ON r.id=t.reservation_id WHERE $closedFilter")->fetchColumn();
 $closedPages=max(1,(int)ceil($closedTotal/15));
 $closedPage=min($closedPages,max(1,(int)($_GET['closed_page']??1))); $closedOffset=($closedPage-1)*15;
-$closedTrips=$pdo->query("SELECT t.*,r.client_name,r.notes AS request_notes,r.special_handling,r.request_kind,r.cargo_type,r.cargo_weight_kg,r.cargo_volume_m3,r.cargo_quantity,v.plate_number,d.name AS driver_name FROM trips t LEFT JOIN reservations r ON r.id=t.reservation_id LEFT JOIN vehicles v ON v.id=t.vehicle_id LEFT JOIN drivers d ON d.id=t.driver_id
+$closedTrips=$pdo->query("SELECT t.*,r.client_name,r.notes AS request_notes,r.special_handling,r.request_kind,r.cargo_type,r.cargo_category,r.cargo_unit,r.cargo_weight_kg,r.cargo_volume_m3,r.cargo_quantity,v.plate_number,d.name AS driver_name FROM trips t LEFT JOIN reservations r ON r.id=t.reservation_id LEFT JOIN vehicles v ON v.id=t.vehicle_id LEFT JOIN drivers d ON d.id=t.driver_id
  WHERE $closedFilter ORDER BY t.created_at DESC,t.id DESC LIMIT 15 OFFSET $closedOffset")->fetchAll();
 $body_class = trim(($body_class ?? '') . ' reservation-dispatch-module dispatch-board-page');
 $page_title  = 'Operational Dispatch Board';
@@ -131,7 +131,7 @@ function kanban_card(array $r): string
           '.($test ? '<span class="badge bg-secondary-subtle text-secondary board-test-badge">Test</span>' : '').'
         </div>
         <div class="board-one-line fw-semibold" style="font-size:13px;">' . e($r['client_name']) . '</div>
-        <div class="board-two-lines small">'.($cargo ? e(board_summary($r['cargo_type'])).' · '.(int)$r['cargo_quantity'].' units' : (int)$r['passenger_count'].' passengers').'</div>
+        <div class="board-two-lines small">'.($cargo ? e(board_summary(cargo_display_name($r))).' · '.e(cargo_quantity_display($r)) : (int)$r['passenger_count'].' passengers').'</div>
         '.($cargo ? '<div class="small text-muted-custom">'.board_number($r['cargo_weight_kg']).' kg · '.board_number($r['cargo_volume_m3']).' m³</div>' : '').'
         <div class="board-two-lines small text-muted-custom">'.e(board_summary(explode(',', $r['origin'])[0])).' → '.e(board_summary(explode(',', $r['destination'])[0])).'</div>
         <div class="small text-muted-custom board-one-line"><i class="bi bi-clock me-1" aria-hidden="true"></i>'.e(board_schedule($r['departure_date'],$r['departure_time'])).'</div>
@@ -231,7 +231,7 @@ function kanban_card(array $r): string
         <div class="d-flex flex-wrap gap-2 justify-content-between mb-2"><strong class="text-primary-custom"><?= e($t['id']) ?></strong><span class="status-badge <?= status_badge_class($t['status']) ?>"><?= e(($t['request_kind']==='Cargo' && $t['status']==='Completed') ? 'Verified Completed' : $t['status']) ?></span></div>
         <?php if(board_is_test($t + ['notes'=>$t['request_notes']??''])): ?><span class="badge bg-secondary-subtle text-secondary board-test-badge">Test</span><?php endif; ?>
         <div class="board-one-line fw-semibold small"><?= e($t['client_name']??'') ?></div>
-        <?php if($t['request_kind']==='Cargo'): ?><div class="board-two-lines small"><?= e(board_summary($t['cargo_type'])) ?> · <?= (int)$t['cargo_quantity'] ?> units</div><div class="small text-muted-custom"><?= board_number($t['cargo_weight_kg']) ?> kg · <?= board_number($t['cargo_volume_m3']) ?> m³</div><?php endif; ?>
+        <?php if($t['request_kind']==='Cargo'): ?><div class="board-two-lines small"><?= e(board_summary(cargo_display_name($t))) ?> · <?= e(cargo_quantity_display($t)) ?></div><div class="small text-muted-custom"><?= board_number($t['cargo_weight_kg']) ?> kg · <?= board_number($t['cargo_volume_m3']) ?> m³</div><?php endif; ?>
         <div class="board-two-lines small text-muted-custom"><?= e(board_summary(explode(',', $t['origin'])[0]).' → '.board_summary(explode(',', $t['destination'])[0])) ?></div>
         <div class="small text-muted-custom board-one-line"><?= e(board_schedule($t['scheduled_departure'])) ?></div>
         <div class="small text-muted-custom board-one-line mt-2"><?= e($t['plate_number']??$t['vehicle_id']??'No vehicle') ?> · <?= e($t['driver_name']??'Unassigned') ?></div>
@@ -268,7 +268,7 @@ function kanban_card(array $r): string
       return [
           'id' => $r['id'], 'clientName' => $r['client_name'], 'contactPhone' => $r['contact_phone'],
           'passengerCount' => (int)$r['passenger_count'], 'scheduledPassengerDemand' => (int)$r['scheduled_passenger_demand'],
-          'requestKind'=>$r['request_kind'],'cargoType'=>$r['cargo_type'],'cargoWeightKg'=>$r['cargo_weight_kg'],'cargoVolumeM3'=>$r['cargo_volume_m3'],'cargoQuantity'=>$r['cargo_quantity'],'specialHandling'=>$r['special_handling'],
+          'requestKind'=>$r['request_kind'],'cargoType'=>$r['cargo_type'],'cargoCategory'=>$r['cargo_category'],'cargoUnit'=>$r['cargo_unit'],'cargoWeightKg'=>$r['cargo_weight_kg'],'cargoVolumeM3'=>$r['cargo_volume_m3'],'cargoQuantity'=>$r['cargo_quantity'],'specialHandling'=>$r['special_handling'],
           'requiredVehicleType' => $r['vehicle_requested'], 'requiredCapacity' => $r['required_capacity'] === null ? null : (int)$r['required_capacity'], 'origin' => $r['origin'], 'destination' => $r['destination'],
           'departureScheduleInstanceId' => $r['departure_schedule_instance_id'], 'departureDate' => $r['departure_date'], 'departureTime' => $r['departure_time'],
           'assignedVehicle' => $r['assigned_vehicle_id'] ? $r['assigned_vehicle_id'] . ' (' . $r['plate_number'] . ')' : 'Pending',

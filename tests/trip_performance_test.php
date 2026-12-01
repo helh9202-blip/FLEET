@@ -62,18 +62,20 @@ perf_tx(fn()=>performance_verify_evidence($pdo,'T-PERF',$support,'Combined packe
 $full=['operation'=>'adjust','revision'=>$eval['revision'],'delay_cause'=>'None','change_reason'=>'Reviewed all evidence','scores'=>[]];
 foreach(PERFORMANCE_CRITERIA as $key=>$label)$full['scores'][$key]=['score'=>80,'evidence_ids'=>match($key){'on_time'=>[$arrival],'completion'=>[$delivery,$pod],'fuel'=>[$fuel,$support],'documentation'=>[$pod],default=>[$support]},'notes'=>$label.' justified by verified evidence'];
 if(in_array($mode,['action-submit','action-finalize'],true)){
- $manual=$full;$manual['operation']='submit';
+ $manual=$full;$manual['operation']='submit';$manual['questionnaire_version']=1;
+ foreach($manual['scores'] as &$answerRow)$answerRow['answer']='4';unset($answerRow);
+ $manual['scores']['fuel']+=['target_liters'=>10,'actual_liters'=>10];
  if($mode==='action-submit')perf_action($manual,$dispatcher,function()use($getEval){$saved=$getEval();
-  perf_check($saved['status']==='Submitted'&&(float)$saved['overall_score']===80.0,'Dispatcher complete score POST saves 80');
+  perf_check($saved['status']==='Submitted'&&(float)$saved['overall_score']===100.0,'Dispatcher complete score POST saves 100');
   foreach(json_decode($saved['scores'],true) as $row)perf_check($row['notes']!==''&&count($row['evidence_ids'])>0,'Manual evidence and explanation persisted');
-  echo "Dispatcher scoring form handler saved 80/100 with six evidence links and explanations using temporary tables.\n";
+  echo "Dispatcher scoring form handler saved 100/100 with six evidence links and explanations using temporary tables.\n";
  });
  perf_tx(fn()=>performance_evaluate($pdo,'T-PERF',$manual,$dispatcher));$manual['revision']=$getEval()['revision'];$manual['operation']='finalize';
  $manual['change_reason']='Isolated Admin review of Dispatcher scores and verified evidence';
  perf_action($manual,$admin,function()use($pdo,$getEval){$saved=$getEval();
-  perf_check($saved['status']==='Finalized'&&(float)$saved['overall_score']===80.0,'Admin approval POST finalizes 80');
+  perf_check($saved['status']==='Finalized'&&(float)$saved['overall_score']===100.0,'Admin approval POST finalizes 100');
   perf_check((int)$pdo->query("SELECT count(*) FROM audit_logs WHERE entity_type='trip_performance' AND action='Evaluation Finalized'")->fetchColumn()===1,'Exactly one final approval audited');
-  echo "Admin Approve & Finalize form handler finalized 80/100 with one audited approval using temporary tables.\n";
+  echo "Admin Approve & Finalize form handler finalized 100/100 with one audited approval using temporary tables.\n";
  });
 }
 perf_reject(fn()=>performance_evaluate($pdo,'T-PERF',array_replace($full,['revision'=>999]),$admin),'Stale edits rejected');
@@ -117,23 +119,23 @@ $renderActor=match($mode){'render-manager'=>$manager,'render-admin'=>$admin,'ren
 if(in_array($mode,['render-manager','render-admin','render-dispatcher'],true))$pdo->exec("UPDATE trip_performance_evaluations SET status='Submitted',finalized_by=NULL,finalized_at=NULL WHERE trip_id='T-PERF'");
 $current_user=$renderActor+['role_name'=>'Test Role','emp_id'=>'TEST','avatar'=>null];$current_permissions=[];$_SESSION['last_valid_activity']=time();$_GET=['trip'=>'T-PERF'];
 ob_start();require ROOT_PATH.'/modules/driver-trip-performance/trip-performance.php';$html=ob_get_clean();
-foreach(['Trip Performance Evaluation Matrix','Verified Evidence','Evaluation Audit Trail'] as $label)perf_check(strpos($html,$label)!==false,'Role page shows '.$label);
+foreach($renderActor['role_code']==='driver'?['My Trip Performance','Final Score by Trip','Trip Performance Results']:['Trip Performance Evaluation Matrix','Verified evidence','Evaluation Audit Trail'] as $label)perf_check(strpos($html,$label)!==false,'Role page shows '.$label);
 if($renderActor['role_code']==='driver'){
- perf_check(strpos($html,'Submit Dispute')!==false,'Driver can dispute');
+ perf_check(strpos($html,'Submit Dispute')===false&&!str_contains($html,'name="operation"'),'Driver analytics contain no evaluation or dispute forms');
  perf_check(strpos($html,'Total Fleet Completed Trips:')===false,'Driver does not see fleet analytics');
  perf_check(strpos($html,'Approve &amp; Finalize')===false,'Driver has no approval control');
  perf_check(strpos($html,'name="operation" value="verify_evidence"')===false,'Driver cannot verify evidence');
 }elseif(in_array($mode,['render-manager','render-admin'],true)){
  perf_check(strpos($html,'Approve &amp; Finalize')!==false&&strpos($html,'Save Review')!==false,'Manager sees equal review and finalization controls');
- perf_check(strpos($html,'Submit Initial Evaluation')===false,'Manager cannot replace initial Dispatcher submission');
+ perf_check(strpos($html,'Submit for Review')===false,'Manager cannot replace initial Dispatcher submission');
 }else{
- perf_check(strpos($html,'Submit Initial Evaluation')!==false,'Dispatcher sees initial submission control');
+ perf_check(strpos($html,'Submit for Review')!==false,'Dispatcher sees initial submission control');
  perf_check(strpos($html,'Approve &amp; Finalize')===false,'Dispatcher cannot finalize');
 }
 if($renderActor['role_code']!=='driver'){
  $dom=new DOMDocument();@$dom->loadHTML($html);$xp=new DOMXPath($dom);
  foreach(PERFORMANCE_CRITERIA as $key=>$label){
-  perf_check($xp->query('//input[@name="scores['.$key.'][score]"]')->length===1,'Manual score input: '.$key);
+  perf_check($xp->query('//input[@type="radio" and @name="scores['.$key.'][answer]"]')->length>=6,'Question-specific answer options: '.$key);
   perf_check($xp->query('//input[@name="scores['.$key.'][evidence_ids][]"]')->length>0,'Verified criterion-specific checkboxes: '.$key);
   perf_check($xp->query('//textarea[@name="scores['.$key.'][notes]"]')->length===1,'Manual explanation input: '.$key);
  }

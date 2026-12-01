@@ -384,9 +384,12 @@ require ROOT_PATH . '/includes/header.php';
         <i class="bi bi-layers"></i>
         <span id="map-btn-type-label">Satellite</span>
       </button>
-      <button type="button" class="map-control-btn" id="map-btn-traffic" title="Toggle Real-Time Traffic Layer" onclick="aiRouteEngine.toggleTrafficLayer()">
+      <button type="button" class="map-control-btn" id="map-btn-traffic" title="Toggle traffic colors on the selected route" onclick="aiRouteEngine.toggleTrafficLayer()">
         <i class="bi bi-cone-striped text-dark"></i>
         <span>Traffic</span>
+      </button>
+      <button type="button" class="map-control-btn active" id="map-btn-gas" title="Show gas stations near the selected route" aria-pressed="true">
+        <i class="bi bi-fuel-pump" aria-hidden="true"></i><span>Gas Stations</span>
       </button>
       <button type="button" class="map-control-btn" id="map-btn-locate" title="Locate Current Position (GPS)" onclick="aiRouteEngine.locateUser()">
         <i class="bi bi-crosshair text-success"></i>
@@ -411,6 +414,8 @@ require ROOT_PATH . '/includes/header.php';
         <div><span class="d-inline-block rounded-circle bg-danger me-1" style="width:9px; height:9px;"></span> Destination</div>
         <div class="text-muted-custom border-start ps-2 d-none d-sm-inline-block" style="font-size: 11px;"><i class="bi bi-google me-1"></i>Google Maps</div>
       </div>
+      <div class="route-environment-legend"><span id="route-traffic-legend"><span class="route-traffic-line flow"></span>Route <span class="route-traffic-line moderate"></span>Slow <span class="route-traffic-line heavy"></span>Heavy traffic</span><span><span class="route-gas-dot"></span>Gas station</span></div>
+      <div id="route-gas-status" class="route-gas-status" role="status">Gas stations appear near the route or visible map area.</div>
     </div>
 
      
@@ -512,6 +517,11 @@ require ROOT_PATH . '/includes/header.php';
               Generate a route to estimate supported expenses.
             </div>
           </div>
+        </div>
+
+        <div id="route-environment-results" class="route-environment-results">
+          <div class="route-environment-row"><strong><i class="bi bi-cone-striped" aria-hidden="true"></i> Traffic</strong><div><span id="route-env-traffic" data-level="unknown">Generate a route</span><small id="route-env-delay">Traffic estimate unavailable</small><small id="route-env-traffic-time">Traffic colors apply to the selected route only.</small></div></div>
+          <div class="route-environment-row"><strong><i class="bi bi-cloud-sun" aria-hidden="true"></i> Weather</strong><div><div class="route-weather-location"><span>Pickup</span><span id="route-env-weather-origin">—</span></div><div class="route-weather-location"><span>Delivery</span><span id="route-env-weather-destination">—</span></div><small id="route-env-weather-note">Current conditions appear after route generation.</small></div></div>
         </div>
 
         <?php if ($is_route_revenue_admin): ?>
@@ -618,6 +628,8 @@ require ROOT_PATH . '/includes/header.php';
   };
 </script>
 
+<script src="<?= BASE_URL ?>/js/route-traffic.js?v=<?= (int)filemtime(ROOT_PATH.'/js/route-traffic.js') ?>"></script>
+<script src="<?= BASE_URL ?>/js/route-environment.js?v=<?= (int)filemtime(ROOT_PATH.'/js/route-environment.js') ?>"></script>
 <?php if (!$is_key_placeholder): ?>
  
 <script src="https://maps.googleapis.com/maps/api/js?key=<?= urlencode($google_maps_key) ?>&libraries=places,geometry,marker&loading=async&callback=initGoogleMapsCallback" async defer></script>

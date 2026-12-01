@@ -3,13 +3,16 @@
 require_once dirname(__DIR__, 2) . '/includes/bootstrap.php';
 require_login();
 require_permission('vehicles.view');
+require_once ROOT_PATH.'/includes/maintenance.php';
 
 $pdo = db();
 
 $orders = $pdo->query(
-    "SELECT wo.*, v.plate_number, v.brand, v.model, v.type AS vehicle_type
+    "SELECT wo.*, v.plate_number, v.brand, v.model, v.type AS vehicle_type, reporter.name reporter_name, recorder.name recorder_name
        FROM maintenance_orders wo
        JOIN vehicles v ON v.id = wo.vehicle_id
+       LEFT JOIN users reporter ON reporter.id=wo.reported_by
+       LEFT JOIN users recorder ON recorder.id=wo.recorded_by
       ORDER BY CASE WHEN wo.status = 'Completed' THEN 1 ELSE 0 END,
                CASE WHEN wo.status <> 'Completed' THEN
                  CASE wo.priority WHEN 'Critical' THEN 0 WHEN 'Medium' THEN 1 ELSE 2 END END,
@@ -19,93 +22,64 @@ $orders = $pdo->query(
 
  
 $vehicles = $pdo->query("SELECT id, plate_number, brand, model, type, service_category, payload_capacity_kg, status FROM vehicles WHERE NOT is_archived AND status <> 'Retired' ORDER BY id")->fetchAll();
+$creationBlocks=[];foreach($vehicles as $vehicle)$creationBlocks[$vehicle['id']]=maintenance_creation_block_reason($pdo,$vehicle);
+$hasEligibleVehicle=count(array_filter($creationBlocks,fn($reason)=>$reason===''))>0;
 if (can('vehicles.manage') && empty($_SESSION['maintenance_csrf'])) $_SESSION['maintenance_csrf'] = bin2hex(random_bytes(32));
 
 $active_page = 'maintenance';
 $body_class = trim(($body_class ?? '') . ' fleet-vehicles-module fleet-maintenance-page');
-$page_title  = 'Maintenance Information & Work Orders';
+$page_title  = 'Maintenance & Work Orders';
 require ROOT_PATH . '/includes/header.php';
 ?>
 
 <div class="fleet-vehicles-page-shell">
 <div class="d-flex justify-content-between align-items-center mb-4">
   <div>
-    <h1 class="mb-1">Maintenance Information & Work Orders</h1>
-    <p class="text-muted-custom mb-0">Driver issue reports, inspection queue, preventative maintenance, and repair records.</p>
+    <h1 class="mb-1">Maintenance & Work Orders</h1>
+    <p class="text-muted-custom mb-0">Review driver reports, manage repairs and track service costs.</p>
   </div>
   <div class="d-flex gap-2">
-    <a class="tc-btn tc-btn-secondary tc-btn-sm" href="<?= BASE_URL ?>/modules/fleet-vehicle-management/vehicle-directory.php">← Vehicle Directory</a>
+    <a class="tc-btn tc-btn-secondary tc-btn-sm" href="<?= BASE_URL ?>/modules/fleet-vehicle-management/vehicle-directory.php">Vehicle Directory</a>
     <?php if (can('vehicles.manage')): ?>
-      <button class="tc-btn tc-btn-primary tc-btn-sm" onclick="App.openModal('modal-add-work-order')"><i class="bi bi-plus-lg"></i> Create Work Order</button>
+      <button class="tc-btn tc-btn-primary tc-btn-sm" onclick="App.openModal('modal-add-work-order')" <?= !$hasEligibleVehicle?'disabled title="No vehicle is available for a new work order; continue the existing maintenance record."':'' ?>><i class="bi bi-plus-lg"></i> Create Work Order</button>
     <?php endif; ?>
   </div>
 </div>
 
-<div class="row g-3">
-  <div class="col-12">
-    <div class="tc-card">
-      <div class="tc-card-header">
-        <h4 class="mb-0 fw-bold fs-6">Scheduled Maintenance & Service Records</h4>
-      </div>
-      <div class="tc-table-container border-0">
-        <table class="tc-table">
-          <thead>
-            <tr>
-              <th>Order ID</th>
-              <th>Vehicle</th>
-              <th>Service Type</th>
-              <th>Priority</th>
-              <th>Scheduled Date</th>
-              <th>Status</th>
-              <th>Est. Cost</th>
-              <?php if (can('vehicles.manage')): ?><th class="text-end">Action</th><?php endif; ?>
-            </tr>
-          </thead>
-          <tbody>
-            <?php if (empty($orders)): ?>
-              <tr><td colspan="<?= can('vehicles.manage') ? 8 : 7 ?>" class="text-center text-muted-custom py-4">No maintenance work orders on file.</td></tr>
-            <?php else: foreach ($orders as $o): ?>
-              <tr>
-                <td id="record-<?= e($o['id']) ?>"><strong><?= e($o['id']) ?></strong></td>
-                <td><?= e($o['vehicle_id']) ?> (<?= e($o['plate_number']) ?>) • <?= e($o['brand']) ?> <?= e($o['model']) ?></td>
-                <td><?= e($o['service_type']) ?></td>
-                <td>
-                  <span class="badge <?= $o['priority'] === 'Critical' ? 'bg-danger' : ($o['priority'] === 'Medium' ? 'bg-warning text-dark' : 'bg-info text-dark') ?>">
-                    <?= e($o['priority']) ?>
-                  </span>
-                </td>
-                <td><?= e($o['scheduled_date']) ?>
-                <?php if ($o['status'] === 'Scheduled' && strtotime($o['scheduled_date']) <= strtotime('+' . (int)fleet_setting('maintenance.reminder_days', '7') . ' days', strtotime('today'))): ?>
-                  <span class="badge bg-warning text-dark ms-1"><?= strtotime($o['scheduled_date']) < strtotime('today') ? 'Overdue' : 'Due soon' ?></span>
-                <?php endif; ?></td>
-                <td><span class="status-badge <?= status_badge_class($o['status']) ?>"><?= e($o['status']) ?></span></td>
-                <td><?= money($o['estimated_cost']) ?></td>
-                <?php if (can('vehicles.manage')): ?>
-                <td class="text-end">
-                  <?php if ($o['status'] === 'Scheduled'): ?>
-                  <form method="post" action="<?= BASE_URL ?>/actions/work-order.php" class="d-inline">
-                    <input type="hidden" name="csrf_token" value="<?= e($_SESSION['maintenance_csrf']) ?>">
-                    <input type="hidden" name="action" value="update_status"><input type="hidden" name="work_order_id" value="<?= e($o['id']) ?>">
-                    <input type="hidden" name="status" value="In Repair"><input type="hidden" name="return" value="<?= e(BASE_URL . '/modules/fleet-vehicle-management/maintenance.php') ?>">
-                    <button class="tc-btn tc-btn-secondary tc-btn-sm" type="submit"><?= str_starts_with((string)$o['notes'], 'Driver issue report:') ? 'Confirm & Start Repair' : 'Start Repair' ?></button>
-                  </form>
-                  <?php elseif ($o['status'] === 'In Repair'): ?>
-                  <form method="post" action="<?= BASE_URL ?>/actions/work-order.php" class="d-inline">
-                    <input type="hidden" name="csrf_token" value="<?= e($_SESSION['maintenance_csrf']) ?>">
-                    <input type="hidden" name="action" value="update_status"><input type="hidden" name="work_order_id" value="<?= e($o['id']) ?>">
-                    <input type="hidden" name="status" value="Completed"><input type="hidden" name="return" value="<?= e(BASE_URL . '/modules/fleet-vehicle-management/maintenance.php') ?>">
-                    <button class="tc-btn tc-btn-accent tc-btn-sm" type="submit">Complete</button>
-                  </form>
-                  <?php else: ?><span class="text-muted-custom small">Closed</span><?php endif; ?>
-                </td>
-                <?php endif; ?>
-              </tr>
-            <?php endforeach; endif; ?>
-          </tbody>
-        </table>
-      </div>
+<div class="tc-card maintenance-records">
+  <div class="tc-card-header maintenance-toolbar">
+    <h2 class="mb-0 fw-bold fs-6">Service Records</h2>
+    <div class="maintenance-filters">
+      <label class="maintenance-search"><i class="bi bi-search" aria-hidden="true"></i><input id="maintenance-search" type="search" class="tc-form-control" aria-label="Search work orders" placeholder="Search order or vehicle"></label>
+      <select id="maintenance-status" class="tc-form-select" aria-label="Filter work orders by status"><option value="">All statuses</option><option>Scheduled</option><option>In Repair</option><option>Completed</option></select>
     </div>
   </div>
+  <div class="tc-table-container border-0">
+    <table class="tc-table maintenance-table">
+      <colgroup><col class="maintenance-col-order"><col class="maintenance-col-vehicle"><col class="maintenance-col-issue"><col class="maintenance-col-schedule"><col class="maintenance-col-status"><col class="maintenance-col-cost"><col class="maintenance-col-action"></colgroup>
+      <thead><tr><th scope="col">Work Order</th><th scope="col">Vehicle</th><th scope="col">Reported Issue / Service</th><th scope="col">Schedule</th><th scope="col">Status</th><th scope="col">Costs</th><th scope="col" class="text-end">Action</th></tr></thead>
+      <tbody>
+      <?php foreach ($orders as $o):
+        $legacy=$o['status']==='Completed' && $o['actual_cost']===null;
+        $reviewLabel=$o['status']==='Completed'?'View Record':(can('vehicles.manage')?($o['status']==='Scheduled'?'Review & Start':'Review Repair'):'View Record');
+        $due=$o['status']==='Scheduled' && strtotime($o['scheduled_date'])<=strtotime('+'.(int)fleet_setting('maintenance.reminder_days','7').' days',strtotime('today'));
+        $vehicleName=$o['brand'].' '.$o['model'];
+      ?>
+        <tr data-maintenance-record data-status="<?= e($o['status']) ?>">
+          <td id="record-<?= e($o['id']) ?>"><strong class="maintenance-order-id"><?= e($o['id']) ?></strong><small><?= $o['source_trip_id']?'Trip: '.e($o['source_trip_id']):'Not trip-linked' ?></small></td>
+          <td><strong class="maintenance-plate"><?= e($o['plate_number']) ?></strong><span class="maintenance-vehicle-name" title="<?= e($vehicleName) ?>"><?= e($vehicleName) ?></span><small><?= e($o['vehicle_id']) ?></small></td>
+          <td><strong class="maintenance-issue-title" title="<?= e($o['reported_issue_type']?:$o['service_type']) ?>"><?= e($o['reported_issue_type']?:$o['service_type']) ?></strong><span class="maintenance-issue-summary" title="<?= e($o['reported_issue']?:($o['source_trip_id']?'Legacy inspection request':$o['service_type'])) ?>"><?= e($o['reported_issue']?:($o['source_trip_id']?'Legacy inspection request':$o['service_type'])) ?></span><span class="maintenance-priority maintenance-priority-<?= e(strtolower($o['priority'])) ?>"><?= e($o['priority']) ?> priority</span></td>
+          <td><span class="maintenance-date"><?= e(date('M d, Y',strtotime($o['scheduled_date']))) ?></span><?php if($due): ?><span class="maintenance-due"><?= strtotime($o['scheduled_date'])<strtotime('today')?'Overdue':'Due soon' ?></span><?php endif; ?></td>
+          <td><span class="status-badge <?= status_badge_class($o['status']) ?>"><?= e($o['status']) ?></span></td>
+          <td><dl class="maintenance-costs"><dt>Quote</dt><dd><?= $o['estimated_cost']===null?'Pending':money($o['estimated_cost']) ?></dd><dt>Final</dt><dd><?= $o['actual_cost']!==null?money($o['actual_cost']):($legacy?'Not recorded':'—') ?></dd></dl><?php if($legacy): ?><small class="maintenance-legacy">Legacy record</small><?php endif; ?></td>
+          <td class="text-end"><a class="tc-btn tc-btn-secondary tc-btn-sm maintenance-review" href="?order=<?= rawurlencode($o['id']) ?>"><?= e($reviewLabel) ?></a></td>
+        </tr>
+      <?php endforeach; ?>
+        <tr id="maintenance-empty" <?= $orders?'hidden':'' ?>><td colspan="7" class="text-center text-muted-custom py-4"><?= $orders?'No work orders match your search.':'No maintenance work orders on file.' ?></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="maintenance-records-footer" id="maintenance-record-count" role="status" aria-live="polite">Showing <?= count($orders) ?> work order<?= count($orders)===1?'':'s' ?></div>
 </div>
 </div>
 
@@ -128,9 +102,10 @@ require ROOT_PATH . '/includes/header.php';
             <select class="tc-form-select" name="vehicle_id" required>
               <option value="">— Choose vehicle —</option>
               <?php foreach ($vehicles as $v): ?>
-                <option value="<?= e($v['id']) ?>"><?= e($v['id']) ?> (<?= e($v['plate_number']) ?>) - <?= e($v['brand']) ?> <?= e($v['model']) ?> · <?= e($v['type']) ?><?= $v['service_category']==='Cargo' ? ' · '.number_format((float)$v['payload_capacity_kg']).' kg payload' : '' ?></option>
+                <option value="<?= e($v['id']) ?>" <?= $creationBlocks[$v['id']]?'disabled':'' ?>><?= e($v['id']) ?> (<?= e($v['plate_number']) ?>) - <?= e($v['brand']) ?> <?= e($v['model']) ?><?= $creationBlocks[$v['id']]?e(' — '.$creationBlocks[$v['id']]):'' ?></option>
               <?php endforeach; ?>
             </select>
+            <small class="text-muted-custom">A vehicle can have only one open work order. Continue its existing Scheduled or In Repair record before creating another.</small>
           </div>
           <div class="col-12">
             <label class="tc-form-label">Service Type</label>
@@ -150,15 +125,11 @@ require ROOT_PATH . '/includes/header.php';
           </div>
           <div class="col-6">
             <label class="tc-form-label">Estimated Cost (<?= e(currency_symbol()) ?>)</label>
-            <input type="number" min="0" max="9999999999.99" step="0.01" name="estimated_cost" class="tc-form-control" placeholder="18500.00" required>
+            <input type="number" min="0" max="9999999999.99" step="0.01" name="estimated_cost" class="tc-form-control" placeholder="Leave blank until a quotation is received">
           </div>
           <div class="col-6">
             <label class="tc-form-label">Status</label>
-            <select class="tc-form-select" name="status">
-              <option value="Scheduled">Scheduled</option>
-              <option value="In Repair">In Repair</option>
-              <option value="Completed">Completed</option>
-            </select>
+            <input type="hidden" name="status" value="Scheduled"><div class="tc-form-control">Scheduled - awaiting inspection / repair</div>
           </div>
           <div class="col-12">
             <label class="tc-form-label">Notes</label>
@@ -175,5 +146,6 @@ require ROOT_PATH . '/includes/header.php';
 </div>
 <?php endif; ?>
 
+<?php require ROOT_PATH.'/includes/maintenance-workspace.php'; ?>
 <script src="<?= BASE_URL ?>/js/fleet-vehicles.js?v=<?= (int)filemtime(ROOT_PATH . '/js/fleet-vehicles.js') ?>"></script>
 <?php require ROOT_PATH . '/includes/footer.php'; ?>

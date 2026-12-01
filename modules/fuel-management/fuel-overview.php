@@ -33,7 +33,7 @@ $distanceStmt->execute([$monthStart,$monthEnd]);
 $fleet_km = (float)$distanceStmt->fetchColumn();
 $operatingCostStmt = $pdo->prepare(
     "SELECT COALESCE((SELECT SUM(total_cost) FROM fuel_transactions WHERE verification_status='Verified' AND transaction_date>=? AND transaction_date<? $driverFuelFilter),0)
-          + COALESCE((SELECT SUM(estimated_cost) FROM maintenance_orders WHERE status='Completed' AND scheduled_date>=? AND scheduled_date<? $driverMaintenanceFilter),0)
+          + COALESCE((SELECT SUM(COALESCE(actual_cost,estimated_cost)) FROM maintenance_orders WHERE status='Completed' AND COALESCE(completed_at,scheduled_date::timestamp)>=? AND COALESCE(completed_at,scheduled_date::timestamp)<? $driverMaintenanceFilter),0)
           + COALESCE((SELECT SUM(COALESCE(driver_allowance,0)+COALESCE(toll_fee,0)) FROM trips WHERE status='Completed' AND actual_arrival>=? AND actual_arrival<? $driverFuelFilter),0)"
 );
 $operatingCostStmt->execute([$monthStart,$monthEnd,$monthStart,$monthEnd,$monthStart,$monthEnd]);

@@ -49,12 +49,12 @@ unset($_SESSION['login_success']);
    
   <link href="css/lib/bootstrap-icons.min.css" rel="stylesheet">
 
-  <link href="css/auth.css" rel="stylesheet">
+  <link href="css/auth.css?v=<?= (int)filemtime(__DIR__.'/css/auth.css') ?>" rel="stylesheet">
 </head>
-<body>
+<body class="login-page">
 
-  <div class="login-wrapper">
-    <div class="login-card">
+  <main class="login-wrapper">
+    <section class="login-card" aria-labelledby="login-welcome-title">
 
        
       <div class="login-header">
@@ -63,19 +63,19 @@ unset($_SESSION['login_success']);
         </div>
         <h1 class="brand-name"><?= e(company_name()) ?></h1>
         <p class="brand-sub">Fleet & Transportation Management</p>
-        <div class="system-pill">
-          <i class="bi bi-globe"></i>
-          <span><?= e(company_name()) ?> Travel &amp; Tours System</span>
-        </div>
       </div>
 
        
       <div class="login-body">
+        <div class="login-intro">
+          <h2 id="login-welcome-title">Welcome back</h2>
+          <p>Sign in to continue to your workspace.</p>
+        </div>
         <?php if ($login_success): ?>
         <div class="alert alert-success" role="status"><?= e($login_success) ?></div>
         <?php endif; ?>
         <?php if ($login_error): ?>
-        <div class="login-alert">
+        <div class="login-alert" role="alert">
           <i class="bi bi-exclamation-triangle-fill mt-1 text-danger"></i>
           <div><?= e($login_error) ?></div>
         </div>
@@ -84,10 +84,10 @@ unset($_SESSION['login_success']);
         <form method="post" action="actions/login.php" autocomplete="on">
            
           <div class="form-group">
-            <label for="login-email" class="form-label-custom">Email Address</label>
+            <label for="login-email" class="form-label-custom">Email address</label>
             <div class="input-wrapper">
-              <span class="input-icon"><i class="bi bi-envelope"></i></span>
-              <input type="text" id="login-email" name="email" class="input-field" placeholder="admin@travelandtours.com" required autofocus>
+              <span class="input-icon" aria-hidden="true"><i class="bi bi-envelope"></i></span>
+              <input type="text" id="login-email" name="email" class="input-field" placeholder="Enter your email address" autocomplete="username" inputmode="email" spellcheck="false" required autofocus>
             </div>
           </div>
 
@@ -95,48 +95,51 @@ unset($_SESSION['login_success']);
           <div class="form-group">
             <label for="login-password" class="form-label-custom">Password</label>
             <div class="input-wrapper">
-              <span class="input-icon"><i class="bi bi-lock"></i></span>
-              <input type="password" id="login-password" name="password" class="input-field" placeholder="••••••••••••" required>
-              <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility()" aria-label="Toggle password visibility" title="Toggle password visibility">
+              <span class="input-icon" aria-hidden="true"><i class="bi bi-lock"></i></span>
+              <input type="password" id="login-password" name="password" class="input-field" placeholder="Enter your password" autocomplete="current-password" required>
+              <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility()" aria-label="Show password" aria-pressed="false" title="Show password">
                 <i class="bi bi-eye" id="toggle-eye-icon"></i>
               </button>
             </div>
           </div>
 
            
-          <div class="options-row justify-content-end">
-            <a href="forgot-password.php" class="forgot-link">Forgot Password?</a>
-          </div>
 
            
           <button type="submit" class="btn-signin" id="btn-login-submit">
-            <i class="bi bi-box-arrow-in-right"></i>
             <span>Sign In</span>
           </button>
         </form>
 
          
         <div class="login-footer">
-          <i class="bi bi-shield-fill-check"></i>
-          <span>Secured with 256-bit encryption</span>
+          <span>Need access? Contact your administrator.</span>
         </div>
       </div>
 
-    </div>
-  </div>
+    </section>
+    <p class="login-copyright">&copy; <?= date('Y') ?> <?= e(company_name()) ?>. All rights reserved.</p>
+  </main>
 
   <script>
     function togglePasswordVisibility() {
       const input = document.getElementById("login-password");
       const icon = document.getElementById("toggle-eye-icon");
+      const button = document.querySelector('.btn-toggle-eye');
       if (input.type === "password") {
         input.type = "text";
         icon.classList.remove("bi-eye");
         icon.classList.add("bi-eye-slash");
+        button.setAttribute('aria-label', 'Hide password');
+        button.setAttribute('title', 'Hide password');
+        button.setAttribute('aria-pressed', 'true');
       } else {
         input.type = "password";
         icon.classList.remove("bi-eye-slash");
         icon.classList.add("bi-eye");
+        button.setAttribute('aria-label', 'Show password');
+        button.setAttribute('title', 'Show password');
+        button.setAttribute('aria-pressed', 'false');
       }
     }
   </script>

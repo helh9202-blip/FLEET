@@ -14,10 +14,11 @@ if($_SERVER['REQUEST_URI']==='/submit'){
  $pdo->prepare("INSERT INTO reservation_events(reservation_id,actor_id,status,reason) VALUES (?,1,'Verified Completed','Isolated redirect fixture')")->execute([$id]);
 }
 $before=(int)$pdo->query('SELECT count(*) FROM public.trip_performance_evidence')->fetchColumn();
-register_shutdown_function(function()use($pdo,$before){
+$beforeFiles=count(glob(ROOT_PATH.'/storage/private/trip-evidence/*')?:[]);
+register_shutdown_function(function()use($pdo,$before,$beforeFiles){
  $rows=$pdo->query('SELECT * FROM trip_performance_evidence')->fetchAll();$files=[];
  foreach($rows as $row){$path=performance_file_path($row['stored_filename']);$files[]=['mime'=>$row['mime_type'],'size'=>$row['file_size'],'verified'=>$row['verified_at']!==null,'hash_valid'=>$path&&hash_equals($row['sha256'],hash_file('sha256',$path))];if($path)unlink($path);}
  $location=null;foreach(headers_list() as $header)if(stripos($header,'Location:')===0)$location=trim(substr($header,9));
- echo json_encode(['location'=>$location,'count'=>count($rows),'files'=>$files,'public_unchanged'=>$before===(int)$pdo->query('SELECT count(*) FROM public.trip_performance_evidence')->fetchColumn(),'audit_count'=>(int)$pdo->query("SELECT count(*) FROM audit_logs WHERE entity_type='trip_performance'")->fetchColumn()]);
+ echo json_encode(['location'=>$location,'count'=>count($rows),'criteria'=>array_map(fn($r)=>json_decode($r['criteria'],true),$rows),'files'=>$files,'storage_clean'=>$beforeFiles===count(glob(ROOT_PATH.'/storage/private/trip-evidence/*')?:[]),'public_unchanged'=>$before===(int)$pdo->query('SELECT count(*) FROM public.trip_performance_evidence')->fetchColumn(),'audit_count'=>(int)$pdo->query("SELECT count(*) FROM audit_logs WHERE entity_type='trip_performance'")->fetchColumn()]);
 });
 require ROOT_PATH.'/actions/trip-performance.php';

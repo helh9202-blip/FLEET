@@ -1,3 +1,54 @@
+/* Compact maintenance records: full identifiers and a single review entry point. */
+.fleet-maintenance-page .maintenance-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 20px; }
+.fleet-maintenance-page .maintenance-filters { display:flex; align-items:center; gap:12px; }
+.fleet-maintenance-page .maintenance-search { position:relative; margin:0; width:260px; }
+.fleet-maintenance-page .maintenance-search .bi { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--tc-text-muted); }
+.fleet-maintenance-page .maintenance-search input { padding-left:36px; }
+.fleet-maintenance-page .maintenance-filters select { width:155px; }
+.fleet-maintenance-page .maintenance-table { width:100%; min-width:1030px; table-layout:fixed; font-size:13px; }
+.fleet-maintenance-page .maintenance-col-order { width:13%; }
+.fleet-maintenance-page .maintenance-col-vehicle { width:18%; }
+.fleet-maintenance-page .maintenance-col-issue { width:20%; }
+.fleet-maintenance-page .maintenance-col-schedule { width:12%; }
+.fleet-maintenance-page .maintenance-col-status { width:11%; }
+.fleet-maintenance-page .maintenance-col-cost { width:13%; }
+.fleet-maintenance-page .maintenance-col-action { width:13%; }
+.fleet-maintenance-page .maintenance-table th { padding:12px 14px; font-size:11px; white-space:nowrap; }
+.fleet-maintenance-page .maintenance-table td { padding:15px 14px; line-height:1.45; vertical-align:middle; overflow-wrap:normal; word-break:normal; }
+.fleet-maintenance-page .maintenance-table td:first-child,
+.fleet-maintenance-page .maintenance-table th:first-child { padding-left:20px; }
+.fleet-maintenance-page .maintenance-table td:last-child,
+.fleet-maintenance-page .maintenance-table th:last-child { padding-right:20px; }
+.fleet-maintenance-page .maintenance-table strong { display:block; font-size:13px; line-height:1.5; }
+.fleet-maintenance-page .maintenance-order-id,
+.fleet-maintenance-page .maintenance-plate,
+.fleet-maintenance-page .maintenance-date { white-space:nowrap; }
+.fleet-maintenance-page .maintenance-table small { display:block; color:var(--tc-text-muted); font-size:11px; margin-top:2px; }
+.fleet-maintenance-page .maintenance-vehicle-name { display:block; color:var(--tc-text-muted); font-size:12px; line-height:1.4; }
+.fleet-maintenance-page .maintenance-issue-title,
+.fleet-maintenance-page .maintenance-issue-summary { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fleet-maintenance-page .maintenance-issue-summary { color:var(--tc-text-muted); font-size:12px; }
+.fleet-maintenance-page :is(.maintenance-priority,.maintenance-due) { display:inline-block; margin-top:5px; border-radius:6px; padding:2px 7px; font-size:11px; font-weight:600; line-height:1.4; }
+.fleet-maintenance-page :is(.maintenance-priority-medium,.maintenance-due) { color:#925800; background:#fff0c2; }
+.fleet-maintenance-page .maintenance-priority-critical { color:#b42332; background:#fee2e2; }
+.fleet-maintenance-page .maintenance-priority-low { color:#126582; background:#dff3fb; }
+.fleet-maintenance-page .maintenance-due { display:table; }
+.fleet-maintenance-page .maintenance-costs { display:grid; grid-template-columns:auto 1fr; gap:3px 8px; margin:0; font-size:12px; }
+.fleet-maintenance-page .maintenance-costs dt { font-weight:400; color:var(--tc-text-muted); }
+.fleet-maintenance-page .maintenance-costs dd { margin:0; white-space:nowrap; }
+.fleet-maintenance-page .maintenance-legacy { font-style:italic; }
+.fleet-maintenance-page .maintenance-review { white-space:nowrap; color:var(--tc-primary); border-color:#c9dcff; font-size:12px; padding:7px 9px; }
+.fleet-maintenance-page .maintenance-records-footer { border-top:1px solid var(--tc-border); padding:14px 20px; font-size:12px; color:var(--tc-text-muted); }
+.fleet-maintenance-page .maintenance-table tr[hidden] { display:none!important; }
+.fleet-maintenance-page .maintenance-records:hover,
+.fleet-maintenance-page .maintenance-table tbody tr:not([hidden]):hover { transform:none; box-shadow:none; }
+@media (max-width:767px) {
+  .fleet-maintenance-page .maintenance-toolbar { align-items:stretch; flex-direction:column; }
+  .fleet-maintenance-page .maintenance-filters { flex-wrap:wrap; }
+  .fleet-maintenance-page .maintenance-search { flex:1 1 200px; width:auto; }
+  .fleet-maintenance-page .maintenance-filters select { flex:1 1 140px; }
+}
+
 /* Shared polish for the three Fleet & Vehicles pages only. */
 .fleet-vehicles-module {
   --fv-ease: cubic-bezier(.22, 1, .36, 1);

@@ -278,5 +278,14 @@ function makePage(role,store){
   check(store.toasts.some(t=>t[0]==='Apply Failed' && (fault==='failSave'?t[1].includes('Database unavailable'):t[1].includes('timed out'))),`${fault}: actual error/timeout is displayed`);
   if(releaseQueue){const before=page.requests.length;releaseQueue();await e.persistQueue;check(page.requests.length===before,'Expired queued Apply cannot save later');}
  }
+ {
+  const page=makePage('driver',{record:null,active:0,starts:0}),e=page.engine;
+  e.isNavigating=true;e.navigationFollowUser=true;e.watchId=55;const before=page.requests.length;
+  e.pauseNavigationFollowing();
+  check(!e.navigationFollowUser&&e.isNavigating&&e.watchId===55,'Manual drag pauses camera follow without stopping navigation or GPS');
+  check(page.requests.length===before,'Manual drag does not save, reroute, or change trip status');
+  let acquired=false;e.acquireNavigationPosition=()=>{acquired=true;};e.recenterNavigation();
+  check(e.navigationFollowUser&&acquired,'Recenter restores explicit GPS camera following');
+ }
  console.log(`${checks} lifecycle checks passed across Admin, Driver and read-only access. Routing-provider responses are controlled fixtures; no real trips are changed.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

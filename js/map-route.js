@@ -154,6 +154,7 @@ class AIRouteEngine {
     this.modeEvaluations={};this.plannerLifecycle='INITIAL';this.savedRouteSignature=null;
     this.generationId=null;this.isGenerating=false;this.activeDirectionsRequestSignature=null;
     this.prePickupPath=[];this.prePickupRoutes=[];this.planningGpsRequested=false;
+    window.TCRouteEnvironment?.reset(this);
     this.evaluationRequestId++;
     this.selectedRoutePolyline?.setMap(null);this.clearCandidatePolylines();
     this.directionsRenderer?.setDirections({routes:[]});
@@ -235,6 +236,8 @@ class AIRouteEngine {
     });
 
     this.trafficLayer = new google.maps.TrafficLayer();
+    this.map.addListener('dragstart', () => this.pauseNavigationFollowing());
+    window.TCRouteEnvironment?.attach(this);
 
      
     if (!window.TC_ROUTE_CONTEXT?.readOnly) {
@@ -423,13 +426,14 @@ class AIRouteEngine {
   toggleTrafficLayer() {
     if (this.mapType === "google" && this.trafficLayer) {
       this.trafficEnabled = !this.trafficEnabled;
-      this.trafficLayer.setMap(this.trafficEnabled ? this.map : null);
+      this.trafficLayer.setMap(null);
+      this.environment?.routeTraffic?.setEnabled(this.trafficEnabled);
       const btn = document.getElementById("map-btn-traffic");
       if (btn) {
         btn.classList.toggle("active", this.trafficEnabled);
       }
       if (window.showAppToast) {
-        window.showAppToast("Traffic Layer", this.trafficEnabled ? "Real-Time Google Traffic Layer Active" : "Traffic Layer Turned Off", "info");
+        window.showAppToast("Route Traffic", this.trafficEnabled ? "Traffic colors enabled on the selected route" : "Route traffic colors hidden", "info");
       }
     } else if (window.showAppToast) {
       window.showAppToast("Traffic Info", "Traffic layer requires an active Google Maps API key.", "warning");
@@ -1503,6 +1507,7 @@ class AIRouteEngine {
       candidates: aiData.candidates || []
     };
     this.updateResultsUI();
+    window.TCRouteEnvironment?.refresh(this);
     this.updateDispatchStartButton();
     this.updateApplyButton();
     if (!this.isNavigating && !this.preserveViewportOnRouteSwitch) this.fitMapBounds();
@@ -2203,6 +2208,11 @@ class AIRouteEngine {
     if (subtextEl) subtextEl.textContent = msg;
   }
 
+  pauseNavigationFollowing() {
+    // Manual panning explores the map without interrupting the GPS watch or trip.
+    this.navigationFollowUser = false;
+  }
+
   recenterNavigation() {
      
      
@@ -2743,6 +2753,7 @@ class AIRouteEngine {
       });
     }
     setText('itinerary-stops-count', `${legs.length} Leg${legs.length === 1 ? '' : 's'}`);
+    window.TCRouteEnvironment?.refresh(this);
   }
 
   getVehicleEconomy(name) {

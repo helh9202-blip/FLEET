@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/maintenance_costs.php';
 /** Cost Trends only; read-only sources and integer-cent financial calculations. */
 function ct_source(?PDO $pdo,bool $preview): array {
     if($preview){
@@ -10,7 +11,7 @@ function ct_source(?PDO $pdo,bool $preview): array {
     if(!$pdo)throw new InvalidArgumentException('Live data requires a database connection.');
     $sql="SELECT t.id,t.vehicle_id,COALESCE(t.actual_arrival,t.scheduled_departure)::date date,t.status,t.origin,t.destination,
       f.fuel,NULL::numeric maintenance,t.toll_fee toll,NULL::numeric other,e.estimated_total_cost estimate,b.approved_amount funding,
-      (EXISTS(SELECT 1 FROM maintenance_orders mo WHERE mo.source_trip_id=t.id AND mo.status='Completed') OR
+      (EXISTS(SELECT 1 FROM maintenance_orders mo WHERE mo.source_trip_id=t.id AND mo.status<>'Completed') OR
        EXISTS(SELECT 1 FROM fuel_transactions pending WHERE pending.trip_id=t.id AND pending.vehicle_id=t.vehicle_id AND pending.verification_status NOT IN ('Verified','Rejected') AND pending.transaction_date<=CURRENT_TIMESTAMP)) expenses_pending,
       CASE WHEN t.final_odometer>NULLIF(to_jsonb(t)->>'departure_odometer','')::numeric THEN t.final_odometer-NULLIF(to_jsonb(t)->>'departure_odometer','')::numeric END distance
       FROM trips t JOIN vehicles v ON v.id=t.vehicle_id
@@ -20,14 +21,14 @@ function ct_source(?PDO $pdo,bool $preview): array {
       WHERE (to_jsonb(v)->>'service_category'='Cargo' OR COALESCE((to_jsonb(v)->>'payload_capacity_kg')::numeric,0)>0)
       AND t.status NOT IN ('Cancelled','Canceled') AND COALESCE(t.actual_arrival,t.scheduled_departure)<=CURRENT_TIMESTAMP
       AND (t.status<>'Completed' OR t.actual_arrival IS NOT NULL)";
-    $rows=$pdo->query($sql)->fetchAll();foreach($rows as &$r){foreach(['fuel','maintenance','toll','other','estimate','funding'] as $key)$r[$key]=$r[$key]===null?null:(int)round((float)$r[$key]*100);$r['distance']=$r['distance']===null?null:(float)$r['distance'];$r['expenses_pending']=in_array($r['expenses_pending'],[true,1,'1','t'],true);}unset($r);return $rows;
+    $rows=$pdo->query($sql)->fetchAll();foreach($rows as &$r){foreach(['fuel','maintenance','toll','other','estimate','funding'] as $key)$r[$key]=$r[$key]===null?null:(int)round((float)$r[$key]*100);$r['distance']=$r['distance']===null?null:(float)$r['distance'];$r['expenses_pending']=in_array($r['expenses_pending'],[true,1,'1','t'],true);}unset($r);return array_merge($rows,maintenance_cost_events($pdo));
 }
 function ct_filters(array $input): array {
     require_once __DIR__.'/cost_analysis.php';
     $clean=[];foreach(['from','to','source','comparison','year1','year2','size','page'] as $key)if(isset($input[$key])&&is_scalar($input[$key]))$clean[$key]=(string)$input[$key];
     $range=cost_date_range($clean,date('Y-01-01'),date('Y-m-d'));
     $year=static function($v,$fallback){$n=filter_var($v,FILTER_VALIDATE_INT);return $n!==false&&$n>=2000&&$n<=2100?$n:$fallback;};
-    return ['source'=>($clean['source']??'preview')==='live'?'live':'preview','comparison'=>($clean['comparison']??'yearly')==='monthly'?'monthly':'yearly',
+    return ['source'=>($clean['source']??'live')==='preview'?'preview':'live','comparison'=>($clean['comparison']??'yearly')==='monthly'?'monthly':'yearly',
       'year1'=>$year($clean['year1']??'',(int)date('Y')-1),'year2'=>$year($clean['year2']??'',(int)date('Y')),
       'from'=>$range['from'],'to'=>$range['to'],'size'=>in_array((int)($clean['size']??10),[10,20,50],true)?(int)($clean['size']??10):10,'page'=>max(1,min(100000,(int)($clean['page']??1)))];
 }
@@ -44,7 +45,7 @@ function ct_rows(array $rows,array $filter,?string $today=null): array {
 function ct_months(array $rows,string $from,string $to,?string $today=null): array {
     $today??=date('Y-m-d');$cursor=new DateTimeImmutable(substr($from,0,7).'-01');$months=[];
     while($cursor->format('Y-m-d')<=$to){$months[$cursor->format('Y-m')]=['label'=>$cursor->format('M Y'),'from'=>max($from,$cursor->format('Y-m-d')),'to'=>min($to,$cursor->format('Y-m-t')),'cost'=>null,'fuel'=>null,'maintenance'=>null,'toll'=>null,'other'=>null,'count'=>0,'eligible_cost'=>0,'eligible_count'=>0,'distance_cost'=>0,'distance'=>0];$cursor=$cursor->modify('+1 month');}
-    $seen=[];foreach($rows as $r){if(isset($seen[$r['id']])||$r['status']!=='Completed'||$r['date']<$from||$r['date']>$to||$r['date']>$today)continue;$seen[$r['id']]=true;$key=substr($r['date'],0,7);$m=&$months[$key];$m['count']++;
+    $seen=[];foreach($rows as $r){if(isset($seen[$r['id']])||(!in_array($r['status'],['Completed','Maintenance'],true))||$r['date']<$from||$r['date']>$to||$r['date']>$today)continue;$seen[$r['id']]=true;$key=substr($r['date'],0,7);$m=&$months[$key];if(($r['event_type']??'')!=='maintenance')$m['count']++;
         foreach(['fuel','maintenance','toll','other'] as $category)if($r[$category]!==null)$m[$category]=($m[$category]??0)+$r[$category];
         $cost=ct_cost($r);if($cost!==null)$m['cost']=($m['cost']??0)+$cost;
         if(ct_complete($r)){$m['eligible_cost']+=$cost;$m['eligible_count']++;if($r['distance']!==null&&$r['distance']>0){$m['distance']+=$r['distance'];$m['distance_cost']+=$cost;}}unset($m);
@@ -52,7 +53,7 @@ function ct_months(array $rows,string $from,string $to,?string $today=null): arr
     foreach($months as &$m){$m['delivery']=$m['eligible_count']?$m['eligible_cost']/$m['eligible_count']/100:null;$m['km']=$m['distance']>0?$m['distance_cost']/$m['distance']/100:null;foreach(['cost','fuel','maintenance','toll','other'] as $key)$m[$key]=$m[$key]===null?null:$m[$key]/100;}unset($m);return array_values($months);
 }
 function ct_balance(array $r): array {
-    $cost=ct_cost($r);$balance=null;
+    $cost=ct_cost($r);$balance=null;if(($r['event_type']??'')==='maintenance')return ['cost'=>$cost,'balance'=>null,'status'=>'Recorded Maintenance Cost'];
     if(!ct_complete($r))$status='Pending Expense Recording';elseif($r['funding']===null)$status='Comparison Unavailable';
     else{$balance=$r['funding']-$cost;$status=$balance<0?'Over Allowance':($balance<=.05*$r['funding']?'Within Allowance':'Under Allowance');}
     return ['cost'=>$cost,'balance'=>$balance,'status'=>$status];

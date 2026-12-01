@@ -1,0 +1,47 @@
+.my-trip-performance-page .mtp-heading { margin-bottom:24px; }
+.my-trip-performance-page .mtp-heading h1 { margin:0 0 6px; }
+.my-trip-performance-page .mtp-heading p,.mtp-subtitle,.mtp-results-heading p { color:var(--tc-text-muted); margin:0; font-size:13px; }
+.mtp-charts { display:grid; grid-template-columns:1.25fr 1fr; gap:20px; margin-bottom:20px; }
+.mtp-panel { padding:22px; display:flex; flex-direction:column; min-width:0; }
+.my-trip-performance-page h2 { font-size:18px; font-weight:700; margin:0 0 5px; }
+.mtp-chart-scroll { width:100%; overflow-x:auto; margin:16px 0 4px; }
+.mtp-score-chart { width:100%; display:block; height:282px; }
+.mtp-gridline { stroke:var(--tc-border-hover,#dfe5ef); stroke-width:1; }
+.mtp-axis { stroke:#8a99b0; stroke-width:1; }
+.mtp-axis-label,.mtp-unit { fill:var(--tc-text-muted); font-size:12px; }
+.mtp-bar path { fill:#2f80ed; }
+.mtp-bar:hover path { fill:#246bcb; }
+.mtp-bar-value { fill:var(--tc-text-main); font-size:14px; font-weight:700; }
+.mtp-chart-caption { text-align:center; font-size:12px; color:var(--tc-text-muted); margin:auto 0 0; padding-top:12px; }
+.mtp-breakdown { display:flex; flex-direction:column; gap:17px; padding:22px 0; margin:0; }
+.mtp-criterion { display:grid; grid-template-columns:150px minmax(0,1fr); gap:12px; align-items:center; }
+.mtp-criterion dt { font-size:12px; font-weight:500; }
+.mtp-criterion dd { display:flex; align-items:center; gap:12px; margin:0; }
+.mtp-track { display:block; flex:1; min-width:30px; height:7px; border-radius:5px; background:var(--tc-border); overflow:hidden; }
+.mtp-fill { display:block; height:100%; background:#2f80ed; border-radius:5px; }
+.mtp-fill.is-full { background:#27ae60; }
+.mtp-criterion-value { font-size:12px; min-width:82px; text-align:right; white-space:nowrap; }
+.mtp-breakdown-note { margin:auto 0 0; padding-top:17px; border-top:1px solid var(--tc-border); font-size:11px; line-height:1.6; color:var(--tc-text-muted); }
+.mtp-results-heading { padding:20px 22px 16px; }
+.mtp-results-table { font-size:13px; min-width:760px; width:100%; }
+.mtp-results-table th { font-size:11px; padding:12px 20px; white-space:nowrap; }
+.mtp-results-table td { padding:15px 20px; vertical-align:middle; }
+.mtp-results-table td:first-child { min-width:155px; }
+.mtp-results-table td:nth-child(2) { width:38%; }
+.mtp-results-table strong { display:block; font-size:13px; }
+.mtp-results-table small { display:block; color:var(--tc-text-muted); font-size:11px; margin-top:3px; }
+.mtp-route { display:grid; grid-template-columns:32px 1fr; gap:6px; margin:2px 0; font-size:12px; }
+.mtp-route > span:first-child { color:var(--tc-text-muted); }
+.mtp-date,.mtp-final-score { white-space:nowrap; }
+.mtp-final-score { color:var(--tc-primary); }
+.mtp-result-status { display:inline-block; padding:4px 9px; border-radius:20px; font-size:11px; font-weight:600; white-space:nowrap; }
+.mtp-result-status.is-final { color:#16814d; background:#e4f5eb; }
+.mtp-result-status.is-pending { color:#956010; background:#fff2d1; }
+.mtp-test-label { font-size:10px; color:var(--tc-text-muted); border:1px solid var(--tc-border); padding:1px 5px; display:inline-block; border-radius:4px; margin-top:5px; }
+.mtp-results-footer { padding:13px 22px; border-top:1px solid var(--tc-border); color:var(--tc-text-muted); font-size:12px; }
+.mtp-footnote { color:var(--tc-text-muted); font-size:11px; margin-top:15px; }
+.mtp-empty { min-height:245px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; font-size:13px; color:var(--tc-text-muted); text-align:center; }
+.mtp-empty .bi { font-size:28px; color:var(--tc-primary); }
+.mtp-empty span { font-size:12px; }
+@media(max-width:1199px) { .mtp-charts { grid-template-columns:1fr; }.mtp-score-chart { max-height:290px; }.mtp-criterion { grid-template-columns:170px 1fr; } }
+@media(max-width:600px) { .mtp-panel { padding:16px; }.mtp-criterion { grid-template-columns:120px minmax(0,1fr); gap:8px; }.mtp-criterion dd { gap:8px; }.mtp-criterion-value { min-width:76px; font-size:11px; }.mtp-score-chart { min-height:190px; }.mtp-results-heading { padding:16px; } }

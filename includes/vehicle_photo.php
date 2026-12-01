@@ -16,6 +16,14 @@ function vehicle_photo_records(PDO $pdo, array $ids): array
     $stmt->execute($ids);
     $records = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) $records[$row['vehicle_id']] = $row;
+    // Reference renders are identified by their audited filename, so a later real
+    // photo replacement automatically loses this label without changing schema.
+    $references = $pdo->prepare("SELECT entity_id,details FROM audit_logs WHERE action='VEHICLE_PROFILE_REFERENCE_IMAGE_ADDED' AND entity_type='vehicle' AND entity_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')');
+    $references->execute($ids);
+    foreach ($references as $reference) {
+        $details=json_decode((string)$reference['details'],true);
+        if (!empty($details['representative']) && isset($records[$reference['entity_id']]) && ($details['filename']??null)===$records[$reference['entity_id']]['actual_filename']) $records[$reference['entity_id']]['is_representative']=true;
+    }
     return $records;
 }
 
@@ -34,7 +42,7 @@ function vehicle_photo_present(string $id, array $record = []): array
         'hasActual' => !empty($record['actual_filename']),
         'src' => $actual ? BASE_URL . '/actions/vehicle-photo.php?vehicle=' . rawurlencode($id) . '&v=' . rawurlencode($record['actual_filename']) : vehicle_photo_placeholder(),
         'placeholderSrc' => vehicle_photo_placeholder(),
-        'label' => $actual ? 'Actual vehicle photo' : 'No vehicle photo uploaded',
+        'label' => $actual ? (!empty($record['is_representative']) ? 'Representative vehicle image' : 'Actual vehicle photo') : 'No vehicle photo uploaded',
     ];
 }
 

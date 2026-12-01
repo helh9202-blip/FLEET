@@ -24,19 +24,31 @@ $isModal=str_starts_with($mode,'modal-');$role=match(str_replace('modal-','',$mo
 $current_user=['id'=>1,'name'=>'Records Test','role_code'=>$role,'role_name'=>'Test Role','emp_id'=>'TEST','avatar'=>null];$current_permissions=[];$_SESSION['last_valid_activity']=time();$_SERVER['REQUEST_METHOD']='GET';
 $_GET=$isModal?['trip'=>$role==='dispatcher'?'T-ELIGIBLE':($role==='driver'?'T-FINALIZED':'T-SUBMITTED')]:[];
 ob_start();require ROOT_PATH.'/modules/driver-trip-performance/trip-performance.php';$html=ob_get_clean();
-records_check(strpos($html,'Trip Performance Records')!==false,'Existing records table rendered');
+records_check(strpos($html,$role==='driver'?'Trip Performance Results':'Trip Performance Records')!==false,'Role-specific records table rendered');
 records_check(strpos($html,'Select a cargo trip')===false&&strpos($html,'<select class="form-select" name="trip"')===false,'No trip selector');
 records_check(strpos($html,'Configure Evaluation Weights')===false&&strpos($html,'name="weights[')===false,'Weights remain only in Settings');
-records_check((strpos($html,'id="modal-trip-performance"')!==false)===$isModal,'Modal exists only for a selected contextual action');
+records_check((strpos($html,'id="modal-trip-performance"')!==false)===($isModal&&$role!=='driver'),'Only authorized staff see the evaluation workspace');
 $dom=new DOMDocument();@$dom->loadHTML($html);$xpath=new DOMXPath($dom);
-$table=$xpath->query('//table[thead/tr/th[text()="Trip ID"]]')->item(0);records_check($table!==null,'Records table has required headers');
+$table=$xpath->query($role==='driver'?'//table[thead/tr/th[text()="Final Score"]]':'//table[thead/tr/th[text()="Trip ID"]]')->item(0);records_check($table!==null,'Records table has required headers');
 $tableHtml=$dom->saveHTML($table);
 records_check((strpos($tableHtml,'>Evaluate</a>')!==false)===($role==='dispatcher'),'Role-specific Evaluate in records');
 records_check((strpos($tableHtml,'T-OTHER')!==false)===($role!=='driver'),'Driver list excludes other drivers trips');
-if($isModal){
+if($isModal&&$role!=='driver'){
+ records_check($xpath->query('//article[contains(@class,"performance-question")]')->length===6,'All six question cards are visible');
+ records_check($xpath->query('//select[contains(@name,"[answer]")]')->length===0,'Performance answers are never dropdowns');
+ if($role==='dispatcher'){
+  records_check($xpath->query('//input[@type="file" and @multiple and @name="evidence_files[]"]')->length===1,'Multiple evidence file chooser available');
+  records_check($xpath->query('//input[contains(@name,"[score]")]')->length===0,'Manual scores are replaced by question-specific radio answers');
+ }
  records_check(strpos($html,'aria-modal="true"')!==false,'Uses accessible existing modal component');
- records_check((strpos($html,'Submit Initial Evaluation')!==false)===($role==='dispatcher'),'Initial evaluation form restricted');
+ records_check((strpos($html,'Submit for Review')!==false)===($role==='dispatcher'),'Initial evaluation form restricted');
  records_check((strpos($html,'Approve &amp; Finalize')!==false)===in_array($role,['fleet_manager','fleet_admin'],true),'Review approval form restricted');
  records_check((strpos($html,'Submit Dispute')!==false)===($role==='driver'),'Driver dispute retained');
+}
+if($role==='driver'){
+ records_check(str_contains($html,'My Trip Performance')&&str_contains($html,'Latest Score Breakdown'),'Driver analytics headings rendered');
+ records_check(!str_contains($html,'name="operation"')&&!str_contains($html,'Submit Dispute')&&!str_contains($html,'performance-question'),'Driver has no evaluation, evidence or dispute workspace');
+ records_check($xpath->query('//*[local-name()="svg"]')->length===1,'Vertical chart is present for a single finalized trip');
+ records_check($xpath->query('//*[@data-trip="T-FINALIZED" and @data-score="80"]')->length===1,'Chart uses the actual saved final score');
 }
 echo "$checks trip records and modal checks passed for $mode using temporary tables.\n";

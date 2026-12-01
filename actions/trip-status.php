@@ -7,6 +7,7 @@ require_once dirname(__DIR__) . '/includes/bootstrap.php';
 require_once ROOT_PATH . '/includes/vehicle_compliance.php';
 require_once ROOT_PATH . '/includes/driver_vehicle_assignment.php';
 require_once ROOT_PATH . '/includes/driver_license.php';
+require_once ROOT_PATH.'/includes/maintenance.php';
 require_login();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -52,6 +53,7 @@ try {
     }
 
     if ($new_status === 'Completed' && ($is_assigned_driver || ($_POST['source']??'')==='dispatch_board')) {
+        if($is_assigned_driver&&($_POST['source']??'')!=='dispatch_board'&&(empty($_SESSION['driver_trip_csrf'])||!is_string($_POST['csrf']??null)||!hash_equals($_SESSION['driver_trip_csrf'],$_POST['csrf'])))throw new RuntimeException('Session expired. Refresh My Trips before completing this trip.');
         $vehicleCheck = $pdo->prepare('SELECT odometer FROM vehicles WHERE id = ?');
         $vehicleCheck->execute([$r['assigned_vehicle_id']]);
         $currentOdometer = (int)$vehicleCheck->fetchColumn();
@@ -232,14 +234,7 @@ try {
                 $r['assigned_vehicle_id']]);
 
             if ($trip && $vehicle_condition !== 'Good') {
-                $pdo->exec("SELECT pg_advisory_xact_lock(hashtext('maintenance-work-order-id'))");
-                $woId = next_sequential_id($pdo, 'maintenance_orders', 'id', 'WO-'.date('Y').'-');
-                $pdo->prepare(
-                    "INSERT INTO maintenance_orders (id,vehicle_id,service_type,priority,scheduled_date,status,estimated_cost,notes,source_trip_id)
-                     VALUES (?,?,?,?::varchar,CURRENT_DATE,'Scheduled',0,?,?)"
-                )->execute([$woId, $r['assigned_vehicle_id'], 'Post-trip vehicle inspection',
-                    $vehicle_condition === 'Defect Reported' ? 'Critical' : 'Medium',
-                    $completion_notes ?: $vehicle_condition, $trip['id']]);
+                maintenance_trip_condition_report($pdo,$r['assigned_vehicle_id'],$trip['id'],trim((string)($_POST['issue_type']??'')),(string)($_POST['issue_priority']??($vehicle_condition==='Defect Reported'?'Critical':'Medium')),trim((string)($_POST['issue_description']??'')),$current_user);
             }
         }
         if ($r['assigned_driver_id']) {

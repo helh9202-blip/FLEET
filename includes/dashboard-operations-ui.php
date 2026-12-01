@@ -1,14 +1,12 @@
 <?php if(can('dispatch.view')&&!has_role(['customer','driver'])):
 $_SESSION['dashboard_operations_csrf']??=bin2hex(random_bytes(32));
 $calendarVisible=fleet_setting('user.'.$current_user['id'].'.dashboard_calendar','1')!=='0';
-$samplePreview=($_GET['sample']??'')==='1';
-if($samplePreview)$calendarVisible=true;
+$samplePreview=false;
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>/css/dashboard-operations.css?v=<?= filemtime(ROOT_PATH.'/css/dashboard-operations.css') ?>">
-<div id="dashboard-operations" data-source="<?= $samplePreview?'sample':'actual' ?>" data-endpoint="<?= e(BASE_URL.'/actions/dashboard-operations.php') ?>" data-csrf="<?= e($_SESSION['dashboard_operations_csrf']) ?>" data-today="<?= date('Y-m-d') ?>">
+<div id="dashboard-operations" data-source="actual" data-endpoint="<?= e(BASE_URL.'/actions/dashboard-operations.php') ?>" data-csrf="<?= e($_SESSION['dashboard_operations_csrf']) ?>" data-today="<?= date('Y-m-d') ?>">
   <div class="do-source">
-    <span><?= $samplePreview?'Sample preview · 20 calendar examples plus an expanded fictional trend dataset. Your real records and KPI totals are unchanged.':'Calendar and trend use actual operational records.' ?></span>
-    <a href="<?= BASE_URL ?>/dashboard.php<?= $samplePreview?'':'?sample=1' ?>"><?= $samplePreview?'Show actual data':'Preview sample data' ?></a>
+    <span>Calendar and trend use actual operational records.</span>
   </div>
   <div class="do-visibility"><span id="do-preference-status" role="status"></span><label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="do-show-calendar" aria-controls="do-calendar" <?= $calendarVisible?'checked':'' ?>> Show Calendar</label></div>
   <section id="do-calendar" class="tc-card do-card" aria-labelledby="do-calendar-title" <?= $calendarVisible?'':'hidden' ?>>

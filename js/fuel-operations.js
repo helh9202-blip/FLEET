@@ -40,11 +40,20 @@
   App.openModal('modal-log-fuel');const select=document.getElementById('fuel-authorization-select');select.value=button.dataset.fuelSubmitAuthorization;select.dispatchEvent(new Event('change'));
  }));
  const assessmentTrip=document.getElementById('fuel-assessment-trip');
+ const timing=document.getElementById('fuel-receipt-timing'),lateFields=document.getElementById('fuel-late-receipt-fields');
+ const updateTiming=()=>{
+  if(!timing||!lateFields)return;
+  const late=timing.value==='1';lateFields.hidden=!late;
+  lateFields.querySelectorAll('input,textarea').forEach(field=>{field.disabled=!late;field.required=late;});
+  if(late)timing.form.elements.namedItem('assessment_result').value='Authorized';
+ };
+ timing?.addEventListener('change',updateTiming);updateTiming();
  if(assessmentTrip)assessmentTrip.addEventListener('change',()=>{
   const raw=assessmentTrip.selectedOptions[0]?.dataset.estimate,estimate=raw?JSON.parse(raw):null;
   const note=document.getElementById('fuel-assessment-estimate');
   note.textContent=estimate?(estimate.issues.length?estimate.issues.join(' '):`${estimate.distance_km} km ÷ ${estimate.expected_km_per_liter} km/L = ${Number(estimate.estimated_liters).toFixed(2)} L estimated. ${estimate.efficiency_source}.`):'';
   if(estimate?.estimated_liters!=null)assessmentTrip.form.elements.namedItem('estimated_liters').value=Number(estimate.estimated_liters).toFixed(3);
+  if(timing&&assessmentTrip.selectedOptions[0]?.dataset.tripStatus==='Completed'){timing.value='1';updateTiming();}
  });
  const form=document.getElementById('fuel-submission-form'),select=document.getElementById('fuel-authorization-select');
  if(form&&select)select.addEventListener('change',()=>{
@@ -56,6 +65,9 @@
    field.value=value;
   }
   form.elements.namedItem('receipt').required=!data?.transaction_id;
+  const note=document.getElementById('fuel-submit-authorization-note');
+  if(note)note.textContent=data?.late_receipt_at?'Late receipt approved by Dispatcher. Use the approved receipt date/time; upload the receipt for review.':data?'Refueling must occur after authorization. Enter the actual quantity and receipt total.':'';
+  form.elements.namedItem('transaction_date').readOnly=!!data?.late_receipt_at;
  });
  document.querySelectorAll('[data-fuel-review]').forEach(form=>{
   const panel=form.closest('[data-fuel-review-panel]'),toggle=panel.querySelector('[data-fuel-review-toggle]'),content=panel.querySelector('.fuel-review-content');

@@ -35,6 +35,15 @@ function fuel_ops_budget(PDO $pdo,array $trip):array {
  $usable=$pending!==false?min($approved,(float)$pending):$approved;
  return ['funding'=>$approved>0?$f:null,'approved'=>$approved,'verified'=>$spent,'reserved'=>$reserved,'remaining'=>max(0,$approved-$spent),'available'=>max(0,$usable-$spent-$reserved)];
 }
+/** Submission choices must not disappear when the history table is filtered or paginated. */
+function fuel_ops_submission_options(PDO $pdo,array $actor):array {
+ fuel_ops_role($actor,['driver','dispatcher','fleet_admin']);
+ $scope=($actor['role_code']??'')==='driver'?' AND d.user_id=?':'';
+ $q=$pdo->prepare("SELECT a.*,v.plate_number,v.fuel_type,v.odometer current_odometer,f.id transaction_id,f.verification_status,f.revision,f.liters,f.price_per_liter,f.total_cost,f.odometer,f.station,f.receipt_no,f.transaction_date
+ FROM fuel_authorizations a JOIN trips t ON t.id=a.trip_id JOIN drivers d ON d.id=t.driver_id JOIN vehicles v ON v.id=t.vehicle_id LEFT JOIN fuel_transactions f ON f.authorization_id=a.id
+ WHERE a.vehicle_id=t.vehicle_id AND a.driver_id=t.driver_id AND t.status NOT IN ('Cancelled','Incomplete') AND (a.status='Authorized' OR (a.status='Submitted' AND f.verification_status='Returned'))".$scope." ORDER BY a.id DESC");
+ $q->execute($scope?[$actor['id']]:[]);return $q->fetchAll();
+}
 function fuel_ops_monitoring(PDO $pdo,?int $driverUser=null):array {
  $q=$pdo->prepare("SELECT f.id,f.trip_id,f.price_per_liter,f.system_default_price,f.odometer,f.vehicle_id FROM fuel_transactions f JOIN drivers d ON d.id=f.driver_id WHERE f.verification_status='Verified' AND (?::integer IS NULL OR d.user_id=?::integer) ORDER BY f.transaction_date DESC LIMIT 200");$q->execute([$driverUser,$driverUser]);$findings=[];
  foreach($q->fetchAll() as $row)if((float)$row['system_default_price']>0&&(float)$row['price_per_liter']>1.2*(float)$row['system_default_price'])$findings[]=$row['id'].' unit price exceeds its saved reference by more than 20%. Compare the station receipt and reference date; this is a review flag, not proof of inefficiency.';
@@ -47,18 +56,29 @@ function fuel_ops_monitoring(PDO $pdo,?int $driverUser=null):array {
 }
 function fuel_ops_authorize(PDO $pdo,string $tripId,array $input,array $actor):int {
  fuel_ops_role($actor,['dispatcher']);fuel_ops_lock($pdo,$tripId);$trip=fuel_ops_trip($pdo,$tripId,$actor);
- if(!in_array($trip['status'],['Assigned','Confirmed','Scheduled','Dispatched','In Transit','Returning to Depot'],true)||$trip['vehicle_id']!==$trip['assigned_vehicle_id']||$trip['driver_id']!==$trip['assigned_driver_id'])throw new DomainException('Trip assignment is not currently available for refueling.');
+ $late=($input['late_receipt']??'')==='1';$lateAt=null;$lateReason=null;
+ $allowed=['Assigned','Confirmed','Scheduled','Dispatched','In Transit','Returning to Depot'];if($late)$allowed[]='Completed';
+ if(!in_array($trip['status'],$allowed,true)||$trip['vehicle_id']!==$trip['assigned_vehicle_id']||$trip['driver_id']!==$trip['assigned_driver_id'])throw new DomainException($trip['status']==='Completed'?'For a completed trip, select Late receipt approval and record the receipt date and reason.':'Trip assignment is not currently available for refueling.');
+ if($late){
+  if(($input['assessment_result']??'Authorized')!=='Authorized')throw new DomainException('Late receipts require an authorization decision.');
+  $lateReason=fuel_ops_note($input['late_receipt_reason']??'','Late receipt approval reason');
+  $raw=(string)($input['late_receipt_at']??'');$date=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',$raw,new DateTimeZone(company_timezone()));
+  if(!$date||$date->format('Y-m-d\TH:i')!==$raw||$date>new DateTimeImmutable('+5 minutes',new DateTimeZone(company_timezone())))throw new DomainException('Enter the actual receipt date/time, not a future refueling date.');
+  if(!empty($trip['created_at'])&&$date<(new DateTimeImmutable($trip['created_at']))->modify('-1 minute'))throw new DomainException('Receipt date cannot precede the trip record.');
+  if(!empty($trip['actual_arrival'])&&$date>(new DateTimeImmutable($trip['actual_arrival']))->modify('+1 minute'))throw new DomainException('Receipt date cannot be after trip completion.');
+  $lateAt=$date->format('Y-m-d H:i:s');
+ }
  $assessment=fuel_ops_note($input['assessment']??'','Assessment evidence / reasoning');$instructions=fuel_ops_note($input['instructions']??'','Instructions');
  $status=(string)($input['assessment_result']??'Authorized');if(!in_array($status,['Authorized','Not Required','Assessment Needed'],true))throw new DomainException('Invalid assessment result.');
  $q=$pdo->prepare("SELECT id FROM fuel_authorizations WHERE trip_id=? AND status IN ('Authorized','Submitted')");$q->execute([$tripId]);if($q->fetchColumn())throw new DomainException('An open refueling authorization already exists.');
  $liters=null;$amount=null;$funding=null;
  if($status==='Authorized'){$liters=round(fuel_ops_number($input['estimated_liters']??'','estimated liters',100000),3);$amount=round(fuel_ops_number($input['maximum_amount']??'','authorized amount'),2);$budget=fuel_ops_budget($pdo,$trip);if(!$budget['funding']||$amount>$budget['available']+0.001)throw new DomainException('Insufficient approved fuel allocation. Adjust the existing Trip Funding budget first.');$funding=$budget['funding']['id'];}
- $q=$pdo->prepare('INSERT INTO fuel_authorizations(trip_id,vehicle_id,driver_id,funding_request_id,estimated_liters,maximum_amount,assessment,instructions,status,authorized_by) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id');$q->execute([$tripId,$trip['vehicle_id'],$trip['driver_id'],$funding,$liters,$amount,$assessment,$instructions,$status,$actor['id']]);$id=(int)$q->fetchColumn();
- fuel_ops_audit($pdo,'Fuel Assessment Recorded',(string)$id,$actor,null,['trip_id'=>$tripId,'status'=>$status,'assessment'=>$assessment,'instructions'=>$instructions,'maximum_amount'=>$amount,'estimated_liters'=>$liters]);return $id;
+ $q=$pdo->prepare('INSERT INTO fuel_authorizations(trip_id,vehicle_id,driver_id,funding_request_id,estimated_liters,maximum_amount,assessment,instructions,status,authorized_by,late_receipt_at,late_receipt_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id');$q->execute([$tripId,$trip['vehicle_id'],$trip['driver_id'],$funding,$liters,$amount,$assessment,$instructions,$status,$actor['id'],$lateAt,$lateReason]);$id=(int)$q->fetchColumn();
+ fuel_ops_audit($pdo,$late?'Late Fuel Receipt Approved':'Fuel Assessment Recorded',(string)$id,$actor,null,['trip_id'=>$tripId,'status'=>$status,'assessment'=>$assessment,'instructions'=>$instructions,'maximum_amount'=>$amount,'estimated_liters'=>$liters,'late_receipt_at'=>$lateAt,'late_receipt_reason'=>$lateReason]);return $id;
 }
 function fuel_ops_submission(PDO $pdo,int $authorizationId,array $input,array $actor,?array $upload):string {
  fuel_ops_role($actor,['driver','dispatcher','fleet_admin']);
- $q=$pdo->prepare('SELECT * FROM fuel_authorizations WHERE id=?');$q->execute([$authorizationId]);$auth=$q->fetch();if(!$auth)throw new DomainException('Authorization not found.');
+ $q=$pdo->prepare('SELECT * FROM fuel_authorizations WHERE id=?');$q->execute([$authorizationId]);$auth=$q->fetch();if(!$auth)throw new DomainException('No refueling authorization selected. Ask your Dispatcher to authorize this trip; approved Trip Funding alone does not authorize a refill.');
  fuel_ops_lock($pdo,$auth['trip_id']);$q=$pdo->prepare('SELECT * FROM fuel_authorizations WHERE id=? FOR UPDATE');$q->execute([$authorizationId]);$auth=$q->fetch();$trip=fuel_ops_trip($pdo,$auth['trip_id'],$actor);
  if(!in_array($auth['status'],['Authorized','Submitted'],true)||$auth['vehicle_id']!==$trip['vehicle_id']||$auth['driver_id']!==$trip['driver_id']||in_array($trip['status'],['Cancelled','Incomplete'],true))throw new DomainException('Authorization is closed or no longer matches this trip.');
  $q=$pdo->prepare('SELECT * FROM fuel_transactions WHERE authorization_id=? FOR UPDATE');$q->execute([$authorizationId]);$old=$q->fetch();
@@ -75,7 +95,9 @@ function fuel_ops_submission(PDO $pdo,int $authorizationId,array $input,array $a
  $receipt=trim((string)($input['receipt_no']??''));if($receipt===''||mb_strlen($receipt)>40)throw new DomainException('Enter a receipt number (up to 40 characters).');
  $date=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i',(string)($input['transaction_date']??''),new DateTimeZone(company_timezone()));
  if(!$date||$date->format('Y-m-d\TH:i')!==$input['transaction_date']||$date>new DateTimeImmutable('+5 minutes',new DateTimeZone(company_timezone())))throw new DomainException('Enter a valid refueling date/time, not in the future.');
- if($date<(new DateTimeImmutable(substr($auth['created_at'],0,19),new DateTimeZone(company_timezone())))->modify('-1 minute'))throw new DomainException('Refueling must occur after authorization.');
+ if(!empty($auth['late_receipt_at'])){
+  if($date->format('Y-m-d H:i')!==(new DateTimeImmutable($auth['late_receipt_at']))->format('Y-m-d H:i'))throw new DomainException('Receipt date must match the date approved by Dispatcher for this late receipt.');
+ }elseif($date<(new DateTimeImmutable(substr($auth['created_at'],0,19),new DateTimeZone(company_timezone())))->modify('-1 minute'))throw new DomainException('Refueling must occur after authorization. For an existing earlier receipt, ask Dispatcher to approve a late receipt with its actual date and reason.');
  $q=$pdo->prepare("SELECT id FROM fuel_transactions WHERE id<>? AND verification_status<>'Rejected' AND lower(station)=lower(?) AND lower(receipt_no)=lower(?)");$q->execute([$old['id']??'',$station,$receipt]);if($q->fetchColumn())throw new DomainException('This station receipt is already recorded.');
  $q=$pdo->prepare("SELECT transaction_date,odometer FROM fuel_transactions WHERE vehicle_id=? AND id<>? AND verification_status='Verified' AND odometer IS NOT NULL");$q->execute([$trip['vehicle_id'],$old['id']??'']);foreach($q->fetchAll() as $row){if(($row['transaction_date']<=$date->format('Y-m-d H:i:s')&&(int)$row['odometer']>$odo)||($row['transaction_date']>$date->format('Y-m-d H:i:s')&&(int)$row['odometer']<$odo))throw new DomainException('Odometer conflicts with a verified refueling record.');}
  if(!$upload&&!($old&&fuel_receipt_path($old['receipt_filename'])))throw new DomainException('A fuel receipt photo or PDF is required.');

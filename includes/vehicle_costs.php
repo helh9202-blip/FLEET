@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/maintenance_costs.php';
 /** Read-only Cost by Vehicle calculations. Money is integer Philippine centavos. */
 function vc_preview(): array {
     return json_decode(file_get_contents(__DIR__.'/../database/preview/cost-by-vehicle.json'),true,512,JSON_THROW_ON_ERROR);
@@ -14,7 +15,7 @@ function vc_live(PDO $pdo): array {
       f.fuel,NULL::numeric maintenance,t.toll_fee toll,NULL::numeric other,
       e.estimated_total_cost estimate,b.approved_amount funding,
       (f.fuel IS NOT NULL AND t.toll_fee IS NOT NULL
-       AND NOT EXISTS(SELECT 1 FROM maintenance_orders mo WHERE mo.source_trip_id=t.id AND mo.status='Completed')
+       AND NOT EXISTS(SELECT 1 FROM maintenance_orders mo WHERE mo.source_trip_id=t.id AND mo.status<>'Completed')
        AND NOT EXISTS(SELECT 1 FROM fuel_transactions pending WHERE pending.trip_id=t.id AND pending.vehicle_id=t.vehicle_id AND pending.verification_status NOT IN ('Verified','Rejected') AND pending.transaction_date<=CURRENT_TIMESTAMP)) expense_complete,
       CASE WHEN t.final_odometer>=t.departure_odometer AND t.final_odometer>0 THEN t.final_odometer-t.departure_odometer END distance,
       CASE WHEN rh.actual_fuel_verified=1 AND rh.actual_fuel_liters>0 AND EXISTS(SELECT 1 FROM fuel_transactions vf WHERE vf.id=rh.actual_fuel_transaction_id AND vf.trip_id=t.id AND vf.vehicle_id=t.vehicle_id AND vf.verification_status='Verified' AND vf.transaction_date<=CURRENT_TIMESTAMP) THEN rh.actual_fuel_liters END consumption
@@ -27,7 +28,7 @@ function vc_live(PDO $pdo): array {
     $sql=str_replace('t.departure_odometer',"NULLIF(to_jsonb(t)->>'departure_odometer','')::numeric",$sql);
     $rows=$pdo->query($sql)->fetchAll();
     foreach($rows as &$r){$r['expense_complete']=in_array($r['expense_complete'],[true,1,'1','t'],true);foreach(['revenue','fuel','maintenance','toll','other','estimate','funding'] as $key)$r[$key]=$r[$key]===null?null:(int)round((float)$r[$key]*100);foreach(['distance','consumption'] as $key)$r[$key]=$r[$key]===null?null:(float)$r[$key];}unset($r);
-    return ['vehicles'=>$vehicles,'deliveries'=>$rows];
+    return ['vehicles'=>$vehicles,'deliveries'=>array_merge($rows,maintenance_cost_events($pdo))];
 }
 function vc_period(array $rows,string $vehicle,string $from,string $to,?string $today=null): array {
     $to=min($to,$today??date('Y-m-d'));
@@ -36,7 +37,7 @@ function vc_period(array $rows,string $vehicle,string $from,string $to,?string $
     $distanceCount=0;$consumptionCount=0;$fuelDistanceCount=0;$seen=[];$fundedActualCount=0;$estimateCount=0;
     foreach($rows as $r){
         if($r['vehicle_id']!==$vehicle||$r['date']<$from||$r['date']>$to||isset($seen[$r['id']]))continue;
-        $seen[$r['id']]=true;$out['count']++;$out['revenue']+=$r['revenue'];$actual=null;
+        $seen[$r['id']]=true;if(($r['event_type']??'')==='maintenance'){$out['maintenance']=($out['maintenance']??0)+$r['maintenance'];$out['cost']=($out['cost']??0)+$r['maintenance'];continue;}$out['count']++;$out['revenue']+=$r['revenue'];$actual=null;
         foreach(['fuel','maintenance','toll','other'] as $key)if($r[$key]!==null){$out[$key]=($out[$key]??0)+$r[$key];$actual=($actual??0)+$r[$key];}
         $complete=$actual!==null&&($r['status']??'Completed')==='Completed'&&($r['expense_complete']??($r['fuel']!==null&&$r['toll']!==null));
         $approved=$r['funding']!==null&&($r['funding_status']??'Funding Confirmed')==='Funding Confirmed';

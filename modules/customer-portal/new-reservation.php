@@ -9,15 +9,21 @@ $_SESSION['customer_reservation_csrf']??=bin2hex(random_bytes(32));
 <input type="hidden" name="action" value="create">
 <input type="hidden" name="csrf" value="<?= e($_SESSION['customer_reservation_csrf']) ?>">
 <div class="row g-3">
+ <div class="col-12"><h3 class="h6 mb-0">Cargo Details</h3></div>
  <div class="col-md-6"><label class="tc-form-label" for="request-purpose">Request Type *</label><select class="tc-form-select" id="request-purpose" name="request_purpose" required><option value="Cargo Transport">Cargo Transport</option><option value="Vehicle Request">Vehicle Request</option></select></div>
- <div class="col-md-6"><label class="tc-form-label" for="cargo-type">Cargo Type *</label><input class="tc-form-control" id="cargo-type" name="cargo_type" maxlength="120" placeholder="e.g. Packaged goods, chilled food" required></div>
+ <div class="col-md-6"><label class="tc-form-label" for="cargo-category">Cargo Category *</label><select class="tc-form-select" id="cargo-category" name="cargo_category" required><option value="">Select cargo category</option><?php foreach(cargo_categories() as $category): ?><option><?= e($category) ?></option><?php endforeach; ?></select></div>
+ <div class="col-12"><label class="tc-form-label" for="cargo-type">Specific Cargo / Item Description *</label><input class="tc-form-control" id="cargo-type" name="cargo_type" maxlength="120" placeholder="e.g. Wooden dining chairs, crushed stone, or boxed appliances" required></div>
  <div class="col-md-4"><label class="tc-form-label" for="cargo-weight">Total Cargo Weight (kg) *</label><input class="tc-form-control" id="cargo-weight" name="cargo_weight_kg" type="number" min="0.001" max="999999999.999" step="0.001" required></div>
  <div class="col-md-4"><label class="tc-form-label" for="cargo-volume">Total Cargo Volume (m&sup3;) *</label><input class="tc-form-control" id="cargo-volume" name="cargo_volume_m3" type="number" min="0.001" max="999999999.999" step="0.001" required></div>
- <div class="col-md-4"><label class="tc-form-label" for="cargo-quantity">Quantity (packages / units) *</label><input class="tc-form-control" id="cargo-quantity" name="cargo_quantity" type="number" min="1" max="2147483647" step="1" required></div>
+ <div class="col-md-2"><label class="tc-form-label" for="cargo-quantity">Quantity *</label><input class="tc-form-control" id="cargo-quantity" name="cargo_quantity" type="number" min="1" max="2147483647" step="1" required></div>
+ <div class="col-md-2"><label class="tc-form-label" for="cargo-unit">Unit *</label><select class="tc-form-select" id="cargo-unit" name="cargo_unit" required><option value="">Select unit</option><?php foreach(cargo_units() as $unit): ?><option><?= e($unit) ?></option><?php endforeach; ?></select></div>
+ <div class="col-12 small text-muted-custom">Describe the actual items. Enter total weight and volume for the whole shipment.</div>
+ <div class="col-12"><h3 class="h6 mb-0 mt-2">Pickup &amp; Delivery</h3></div>
  <div class="col-md-6"><label class="tc-form-label" for="pickup">Pickup Location *</label><input id="pickup" class="tc-form-control" name="origin" maxlength="200" required></div>
  <div class="col-md-6"><label class="tc-form-label" for="destination">Delivery Destination *</label><input id="destination" class="tc-form-control" name="destination" maxlength="200" required></div>
  <div class="col-md-6"><label class="tc-form-label" for="departure-date">Requested Pickup Date *</label><input id="departure-date" class="tc-form-control" type="date" name="departure_date" min="<?= date('Y-m-d') ?>" required></div>
  <div class="col-md-6"><label class="tc-form-label" for="departure-time">Requested Pickup Time *</label><input id="departure-time" class="tc-form-control" type="time" name="departure_time" required></div>
+ <div class="col-12"><h3 class="h6 mb-0 mt-2">Contact &amp; Handling</h3></div>
  <div class="col-md-6"><label class="tc-form-label" for="contact-person">Contact Person *</label><input id="contact-person" class="tc-form-control" name="contact_person" maxlength="120" value="<?= e($current_user['name']) ?>" required></div>
  <div class="col-md-6"><label class="tc-form-label" for="contact-phone">Contact Phone *</label><input id="contact-phone" class="tc-form-control" type="tel" name="contact_phone" maxlength="40" value="<?= e($current_user['phone']??'') ?>" required></div>
  <div class="col-12"><label class="tc-form-label" for="special-handling">Special Handling Requirements</label><textarea id="special-handling" class="tc-form-control" name="special_handling" maxlength="2000" rows="2" placeholder="Temperature control, fragile goods, loading equipment, or other instructions"></textarea></div>
